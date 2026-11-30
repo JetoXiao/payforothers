@@ -102,6 +102,41 @@ class BridgeTest(unittest.TestCase):
         self.catalog[0]['country']='IN'
         self.assertEqual(self.app.products()[0]['skus'][0]['stock_quantity'],0)
 
+    def test_gemini_catalog_routes_each_monthly_plan(self):
+        catalog=json.loads(Path(__file__).with_name('gemini-products.json').read_text(encoding='utf-8'))
+        expected=[(27,32,'GEMINI_PLUS_MONTH',39,49),(29,34,'GEMINI_PRO_MONTH',140,169),
+                  (31,36,'GEMINI_ULTRA_20TB',690,829),(32,37,'GEMINI_ULTRA_30TB',1380,1580)]
+        self.assertEqual(len(catalog),len(expected))
+        for entry,(pid,sku,plan,cost,retail) in zip(catalog,expected):
+            with self.subTest(plan=plan):
+                self.assertEqual((entry['product']['id'],entry['plan_code'],entry['country'],entry['retail_price']),
+                                 (pid,plan,'US',retail))
+                self.assertEqual([s['id'] for s in entry['product']['skus']],[sku])
+                self.app.catalog=[entry]
+                order='ORDER-TEST-'+plan
+                with sqlite3.connect(self.shop) as db:
+                    db.execute('UPDATE orders SET order_no=?',(order,))
+                    db.execute('UPDATE order_items SET cost_price=?',(str(cost),))
+                    db.execute('UPDATE product_mappings SET upstream_product_id=?',(pid,))
+                    db.execute('UPDATE sku_mappings SET upstream_sku_id=?',(sku,))
+                db.close()
+                posts=[]
+                def request(method,path,body=None,idem=None):
+                    if path=='/plans':return [{'code':plan,'country':'US','provider':'google','product_type':'subscription',
+                                              'unit_price_cny':cost,'can_generate':True}]
+                    if path=='/wallet':return {'available_cny':10000,'currency':'CNY'}
+                    self.assertEqual((method,path),('POST','/cdks/batches'))
+                    self.assertEqual(body['plan_code'],plan)
+                    posts.append((body,idem))
+                    return {'count':1,'batch_id':'TEST-'+plan,'total_cost_cny':cost,
+                            'items':[{'cdk':'TEST-NOT-REAL-'+plan,'plan_code':plan}]}
+                self.app.request=request
+                body={**self.body,'sku_id':sku,'downstream_order_no':order}
+                first=self.app.create(body)
+                self.assertEqual(self.app.create(body),first)
+                self.assertEqual(len(posts),1)
+                self.assertEqual(self.app.order(first['order_id'])['fulfillment']['payload'],'TEST-NOT-REAL-'+plan)
+
     def test_pro_catalog_routes_to_matching_plan_and_delivers_once(self):
         catalog=json.loads(Path(__file__).with_name('catalog.json').read_text(encoding='utf-8'))
         for pid,sku,local,plan,country,price in [(2,2,9,'PRO5X','EG',610),(19,22,15,'PRO5X_IOS','US',605)]:

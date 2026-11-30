@@ -1,0 +1,38 @@
+# Gemini 商品接入记录
+
+新增分类 `gemini`（线上分类 ID 2），以下四款均已在主站发布。
+
+| 商品 slug | 本地商品/SKU | 上游商品/SKU | 采购套餐 | 售价 CNY | 核验成本 CNY |
+| --- | --- | --- | --- | --- | --- |
+| gemini-plus | 20 / 20 | 27 / 32 | GEMINI_PLUS_MONTH | 49 | 39 |
+| gemini-pro | 21 / 21 | 29 / 34 | GEMINI_PRO_MONTH | 169 | 140 |
+| gemini-ultra-20tb | 22 / 22 | 31 / 36 | GEMINI_ULTRA_20TB | 829 | 690 |
+| gemini-ultra-30tb | 23 / 23 | 32 / 37 | GEMINI_ULTRA_30TB | 1580 | 1380 |
+
+## 接入与交付
+
+- 复用连接 1：`Autnine 卡台 · 966qjy`，内部地址 `http://autnine-bridge:8080`。
+- 原始履约模式 `upstream`，上游原始类型 `auto`，不使用本地人工交付覆盖。
+- 支付确认后沿用现有采购队列、成本核验、幂等采购及卡密交付流程。
+- 保持 `auto_sync_price=false`，避免上游同步覆盖用户指定售价；采购可用量继续随上游套餐权限与余额计算。
+- 所有商品均为一个月；本人 Google 账号当前不能有 Google AI 会员，不支持覆盖。Antigravity 资格以账号为准。
+- 兑换页为 `https://966qjy.xyz`，按商品详情中的桌面 Chrome / Gemini 兑换助手指引处理。
+
+## 代码、图片和操作
+
+- 商品规格源：`deploy/autnine-bridge/gemini-products.json`，价格及上游 ID 从用户提供的 Autnine 商品接口与现有采购桥套餐接口交叉核验。
+- 操作脚本：`scripts/add_gemini_products.py`。SSH 密码从 `DEPLOY_SSH_PASSWORD` 环境变量读取；管理员凭据复用本机已有访问文件，不写入仓库。
+- 脚本先保存服务器数据库及采购桥备份，再追加目录、创建草稿、上传图片、设置价格和同步库存，全部通过后上架。重跑前必须核对线上状态和快照。
+- 线上备份：`/opt/gptpaynow-autnine/backups/gemini-20261201-013702/`。备份含数据库，仅保存在服务器受限目录。
+- 最终图片：`output/imagegen/gemini-20261201/*-no-region.webp`，首页封面和详情大图各四张；PNG 原图保存在同目录本地。
+- 最终提示词：`output/imagegen/gemini-20261201/prompts-no-region.jsonl`。
+- 图像生成使用 imagegen CLI，经用户指定的 `https://useaifor.me/v1` 和 `gpt-image-2`；8 张最终图片都不含地区文字或国旗。未将生成 API 密钥保存到文件。
+- 本地操作结果与公开验证记录：`output/operations/gemini-20261201/`；完整线上目录快照用于恢复/核对，不整体覆盖仓库原目录。
+
+## 验证
+
+- 采购桥 10 项测试通过，包含四款 Gemini 套餐路由、重复请求仅交付一次、成本上涨拦截及原有采购保护。
+- 公开商品接口核验分类、售价、自动交付模式和图片 URL；8 张图片 HTTP 200。
+- 浏览器确认首页 4 张 Gemini 卡片；详情图加载成功，390px 移动端没有横向溢出。
+- 采购桥容器状态 healthy。原有商品的标题、详情、价格、图片、分类和上下架状态均比对未变。
+- 未创建真实订单或进行真实付费卡密采购；支付后的真实采购链路仍需实际订单验证。

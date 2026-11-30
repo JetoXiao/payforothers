@@ -238,7 +238,10 @@ class Handler(BaseHTTPRequestHandler):
                 wallet = app.request('GET','/wallet')
                 return self.send_json(200, {'ok':True,'site_name':'Autnine · 966qjy CDK','protocol_version':'1','user_id':0,'balance':str(wallet['available_cny']),'currency':'CNY'})
             if path == '/api/v1/upstream/categories' and self.command == 'GET':
-                return self.send_json(200,{'ok':True,'categories':[{'id':1,'parent_id':0,'slug':'chatgpt','name':{'zh-CN':'ChatGPT','en-US':'ChatGPT','zh-TW':'ChatGPT'},'icon':'','sort_order':0}]})
+                return self.send_json(200,{'ok':True,'categories':[
+                    {'id':1,'parent_id':0,'slug':'chatgpt','name':{'zh-CN':'ChatGPT','en-US':'ChatGPT','zh-TW':'ChatGPT'},'icon':'','sort_order':0},
+                    {'id':5,'parent_id':0,'slug':'gemini','name':{'zh-CN':'Gemini','en-US':'Gemini','zh-TW':'Gemini'},'icon':'','sort_order':20},
+                ]})
             if path == '/api/v1/upstream/products' and self.command == 'GET':
                 products = app.products()
                 page = int(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('page',['1'])[0])
