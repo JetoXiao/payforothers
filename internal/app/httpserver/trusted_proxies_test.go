@@ -57,3 +57,34 @@ func TestConfigureTrustedProxiesRejectsTrustAllNetworks(t *testing.T) {
 		})
 	}
 }
+
+func TestDockerGatewayClientIP(t *testing.T) {
+	for _, tc := range []struct {
+		name, peer, forwarded, realIP, cloudflare, want string
+	}{
+		{"nginx_ipv4", "172.19.0.1:1234", "198.51.100.20", "198.51.100.20", "", "198.51.100.20"},
+		{"nginx_ipv6", "172.19.0.1:1234", "2001:db8::20", "2001:db8::20", "", "2001:db8::20"},
+		{"spoofed_leftmost", "172.19.0.1:1234", "1.2.3.4, 198.51.100.20", "198.51.100.20", "1.2.3.4", "198.51.100.20"},
+		{"real_ip_fallback", "172.19.0.1:1234", "invalid", "198.51.100.20", "", "198.51.100.20"},
+		{"public_peer", "198.51.100.20:1234", "1.2.3.4", "1.2.3.4", "1.2.3.4", "198.51.100.20"},
+		{"other_docker_peer", "172.19.0.99:1234", "1.2.3.4", "1.2.3.4", "", "172.19.0.99"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine := gin.New()
+			if err := configureTrustedProxies(engine, []string{"127.0.0.1/32", "::1/128", "172.19.0.1/32"}); err != nil {
+				t.Fatal(err)
+			}
+			engine.GET("/ip", func(c *gin.Context) { c.String(http.StatusOK, c.ClientIP()) })
+			req := httptest.NewRequest(http.MethodGet, "/ip", nil)
+			req.RemoteAddr = tc.peer
+			req.Header.Set("X-Forwarded-For", tc.forwarded)
+			req.Header.Set("X-Real-IP", tc.realIP)
+			req.Header.Set("CF-Connecting-IP", tc.cloudflare)
+			resp := httptest.NewRecorder()
+			engine.ServeHTTP(resp, req)
+			if resp.Body.String() != tc.want {
+				t.Fatalf("client IP = %q, want %q", resp.Body.String(), tc.want)
+			}
+		})
+	}
+}

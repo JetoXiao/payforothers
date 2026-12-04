@@ -1,15 +1,11 @@
 package middleware
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
-	"net"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
@@ -18,16 +14,6 @@ import (
 	"github.com/dujiao-next/internal/platform/http/response"
 	"github.com/gin-gonic/gin"
 )
-
-type visitGeoEntry struct {
-	region  string
-	expires time.Time
-}
-
-var visitGeoCache = struct {
-	sync.Mutex
-	items map[string]visitGeoEntry
-}{items: make(map[string]visitGeoEntry)}
 
 // SiteAdminMiddleware is evaluated on every request so revocations are immediate.
 // Scoped admins can never fall through to legacy global resource endpoints.
@@ -93,54 +79,4 @@ func SiteVisitMiddleware(s *siteapp.Service) gin.HandlerFunc {
 		hash := sha256.Sum256([]byte(clientIP + "|" + bucket))
 		_ = s.Store.RecordVisit(sitedomain.Visit{SiteID: tenant.SourceSiteID, Domain: tenant.Host, Day: now.In(loc).Format("2006-01-02"), VisitorHash: hex.EncodeToString(hash[:]), ClientIP: clientIP, Region: visitRegion(clientIP), UserID: c.GetUint("user_id"), FirstSeenAt: now, LastSeenAt: now})
 	}
-}
-
-func visitRegion(raw string) string {
-	ip := net.ParseIP(strings.TrimSpace(raw))
-	if ip == nil {
-		return "未知地区"
-	}
-	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() {
-		return "内网"
-	}
-	key := ip.String()
-	now := time.Now()
-	visitGeoCache.Lock()
-	if entry, ok := visitGeoCache.items[key]; ok && now.Before(entry.expires) {
-		visitGeoCache.Unlock()
-		return entry.region
-	}
-	visitGeoCache.Unlock()
-
-	region := "公网（地区未解析）"
-	ctx, cancel := context.WithTimeout(context.Background(), 800*time.Millisecond)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://ipapi.co/"+key+"/json/", nil)
-	if err == nil {
-		if resp, requestErr := http.DefaultClient.Do(req); requestErr == nil {
-			defer resp.Body.Close()
-			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-				var payload struct {
-					CountryName string `json:"country_name"`
-					Region      string `json:"region"`
-					City        string `json:"city"`
-				}
-				if json.NewDecoder(resp.Body).Decode(&payload) == nil {
-					parts := make([]string, 0, 3)
-					for _, part := range []string{payload.CountryName, payload.Region, payload.City} {
-						if value := strings.TrimSpace(part); value != "" {
-							parts = append(parts, value)
-						}
-					}
-					if len(parts) > 0 {
-						region = strings.Join(parts, " · ")
-					}
-				}
-			}
-		}
-	}
-	visitGeoCache.Lock()
-	visitGeoCache.items[key] = visitGeoEntry{region: region, expires: now.Add(24 * time.Hour)}
-	visitGeoCache.Unlock()
-	return region
 }
