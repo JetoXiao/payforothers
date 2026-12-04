@@ -104,13 +104,13 @@ class BridgeTest(unittest.TestCase):
 
     def test_gemini_catalog_routes_each_monthly_plan(self):
         catalog=json.loads(Path(__file__).with_name('gemini-products.json').read_text(encoding='utf-8'))
-        expected=[(27,32,'GEMINI_PLUS_MONTH',39,49),(29,34,'GEMINI_PRO_MONTH',140,169),
-                  (31,36,'GEMINI_ULTRA_20TB',690,829),(32,37,'GEMINI_ULTRA_30TB',1380,1580)]
+        expected=[(27,32,'GEMINI_PLUS_MONTH','JP',39,49),(29,34,'GEMINI_PRO_MONTH','PH',130,169),
+                  (31,36,'GEMINI_ULTRA_20TB','JP',640,829),(32,37,'GEMINI_ULTRA_30TB','PH',1310,1580)]
         self.assertEqual(len(catalog),len(expected))
-        for entry,(pid,sku,plan,cost,retail) in zip(catalog,expected):
+        for entry,(pid,sku,plan,country,cost,retail) in zip(catalog,expected):
             with self.subTest(plan=plan):
                 self.assertEqual((entry['product']['id'],entry['plan_code'],entry['country'],entry['retail_price']),
-                                 (pid,plan,'US',retail))
+                                 (pid,plan,country,retail))
                 self.assertEqual([s['id'] for s in entry['product']['skus']],[sku])
                 self.app.catalog=[entry]
                 order='ORDER-TEST-'+plan
@@ -122,7 +122,7 @@ class BridgeTest(unittest.TestCase):
                 db.close()
                 posts=[]
                 def request(method,path,body=None,idem=None):
-                    if path=='/plans':return [{'code':plan,'country':'US','provider':'google','product_type':'subscription',
+                    if path=='/plans':return [{'code':plan,'country':country,'provider':'google','product_type':'subscription',
                                               'unit_price_cny':cost,'can_generate':True}]
                     if path=='/wallet':return {'available_cny':10000,'currency':'CNY'}
                     self.assertEqual((method,path),('POST','/cdks/batches'))
