@@ -7,7 +7,7 @@ import (
 )
 
 type Filter struct {
-	SiteID          *uint // nil: all, 0: unknown historical data
+	SiteID          *uint // nil: all, 0: main storefront / unassigned historical data
 	From, To        time.Time
 	Page, PageSize  int
 	Keyword, Status string

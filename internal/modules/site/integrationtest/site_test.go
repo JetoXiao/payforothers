@@ -362,6 +362,48 @@ func TestBrowserVisitAndAuthenticatedAssociation(t *testing.T) {
 	require.False(t, strings.Contains(cookie.Value, "abc"))
 }
 
+func TestMainStorefrontVisitsAreRecordedAndScoped(t *testing.T) {
+	_, store, svc := setup(t)
+	site := sitedomain.Site{Name: "ABC", Domain: "abc.gptpaynow.com", Enabled: true}
+	require.NoError(t, svc.SaveSite(&site))
+	r := gin.New()
+	r.Use(middleware.ResellerTenantMiddleware(svc), middleware.SiteVisitMiddleware(svc))
+	r.GET("/api/v1/public/config", func(c *gin.Context) { c.JSON(200, gin.H{"ok": true}) })
+	r.GET("/api/v1/failure", func(c *gin.Context) { c.Status(500) })
+	for _, host := range []string{"www.gptpaynow.com", "gptpaynow.com", site.Domain, "pay.gptpaynow.com"} {
+		req := httptest.NewRequest("GET", "https://"+host+"/api/v1/public/config", nil)
+		req.RemoteAddr = "127.0.0.1:4321"
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		require.Equal(t, 200, w.Code)
+	}
+	failed := httptest.NewRequest("GET", "https://www.gptpaynow.com/api/v1/failure", nil)
+	failed.RemoteAddr = "127.0.0.2:4321"
+	r.ServeHTTP(httptest.NewRecorder(), failed)
+	f := filter(0)
+	f.PageSize = 100
+	rows, total, err := store.ListVisits(f)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, total)
+	domains := []string{}
+	for _, row := range rows {
+		require.Zero(t, row.SiteID)
+		require.Equal(t, "127.0.0.1", row.ClientIP)
+		domains = append(domains, row.Domain)
+	}
+	require.ElementsMatch(t, []string{"www.gptpaynow.com", "gptpaynow.com"}, domains)
+	_, scopedTotal, err := store.ListVisits(filter(site.ID))
+	require.NoError(t, err)
+	require.EqualValues(t, 1, scopedTotal)
+	overview, err := store.Overview(f)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, overview.BrowserVisits)
+	f.SiteID = nil
+	_, allTotal, err := store.ListVisits(f)
+	require.NoError(t, err)
+	require.EqualValues(t, 3, allTotal)
+}
+
 func TestListVisitsIncludesAssociatedUserEmail(t *testing.T) {
 	db, store, svc := setup(t)
 	site := sitedomain.Site{Name: "ABC", Domain: "abc.gptpaynow.com", Enabled: true}
@@ -377,7 +419,7 @@ func TestListVisitsIncludesAssociatedUserEmail(t *testing.T) {
 	require.Equal(t, user.Email, rows[0].UserEmail)
 }
 
-func TestRecordVisitMergesSameIPWithinFiveMinutes(t *testing.T) {
+func TestRecordVisitMergesSameIPWithinSixtyMinutes(t *testing.T) {
 	_, store, svc := setup(t)
 	site := sitedomain.Site{Name: "ABC", Domain: "abc.gptpaynow.com", Enabled: true}
 	require.NoError(t, svc.SaveSite(&site))
@@ -404,4 +446,35 @@ func TestRecordVisitMergesSameIPWithinFiveMinutes(t *testing.T) {
 	_, total, err = store.ListVisits(filter(site.ID))
 	require.NoError(t, err)
 	require.EqualValues(t, 2, total)
+}
+
+func TestRecordVisitDoesNotMergeDaysOrMainHosts(t *testing.T) {
+	_, store, _ := setup(t)
+	loc := time.FixedZone("Asia/Shanghai", 8*3600)
+	first := time.Date(2026, 12, 4, 23, 59, 0, 0, loc)
+	v := sitedomain.Visit{SiteID: 0, Domain: "www.gptpaynow.com", Day: "2026-12-04", VisitorHash: "day-1", ClientIP: "127.0.0.1", Region: "内网", FirstSeenAt: first, LastSeenAt: first}
+	require.NoError(t, store.RecordVisit(v))
+	next := v
+	next.Day, next.VisitorHash = "2026-12-05", "day-2"
+	next.FirstSeenAt, next.LastSeenAt = first.Add(2*time.Minute), first.Add(2*time.Minute)
+	require.NoError(t, store.RecordVisit(next))
+	other := next
+	other.Domain, other.VisitorHash = "gptpaynow.com", "apex-day-2"
+	require.NoError(t, store.RecordVisit(other))
+	// An older log record must not merge into a future visit from the same IP.
+	older := v
+	older.VisitorHash = "older"
+	older.FirstSeenAt, older.LastSeenAt = first.Add(-time.Hour), first.Add(-time.Hour)
+	require.NoError(t, store.RecordVisit(older))
+	f := sitecontract.Filter{From: time.Date(2026, 12, 5, 0, 0, 0, 0, loc), To: time.Date(2026, 12, 6, 0, 0, 0, 0, loc), Page: 1, PageSize: 100}
+	rows, total, err := store.ListVisits(f)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, total)
+	for _, row := range rows {
+		require.Equal(t, "2026-12-05", row.Day)
+	}
+	f.From = f.From.AddDate(0, 0, -1)
+	_, total, err = store.ListVisits(f)
+	require.NoError(t, err)
+	require.EqualValues(t, 4, total)
 }

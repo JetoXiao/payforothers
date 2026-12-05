@@ -11,6 +11,7 @@ import (
 	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	siteapp "github.com/dujiao-next/internal/modules/site/application"
 	sitedomain "github.com/dujiao-next/internal/modules/site/domain"
+	"github.com/dujiao-next/internal/platform/http/ginutil"
 	"github.com/dujiao-next/internal/platform/http/response"
 	"github.com/gin-gonic/gin"
 )
@@ -51,7 +52,10 @@ func SiteAdminMiddleware(s *siteapp.Service) gin.HandlerFunc {
 func SiteVisitMiddleware(s *siteapp.Service) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenant, ok := resellercontract.TenantFromContext(c.Request.Context())
-		if !ok || tenant.SourceSiteID == 0 {
+		// Main-storefront orders use site_id=0. Record their visits too, while
+		// keeping payment hosts, unavailable domains and reseller tenants out.
+		mainHost := tenant.Host == s.BaseDomain || tenant.Host == "www."+s.BaseDomain
+		if !ok || tenant.Unavailable || (tenant.SourceSiteID == 0 && (!tenant.IsMain || !mainHost)) {
 			c.Next()
 			return
 		}
@@ -76,7 +80,9 @@ func SiteVisitMiddleware(s *siteapp.Service) gin.HandlerFunc {
 			clientIP = "unknown"
 		}
 		bucket := now.Truncate(60 * time.Minute).UTC().Format(time.RFC3339)
-		hash := sha256.Sum256([]byte(clientIP + "|" + bucket))
-		_ = s.Store.RecordVisit(sitedomain.Visit{SiteID: tenant.SourceSiteID, Domain: tenant.Host, Day: now.In(loc).Format("2006-01-02"), VisitorHash: hex.EncodeToString(hash[:]), ClientIP: clientIP, Region: visitRegion(clientIP), UserID: c.GetUint("user_id"), FirstSeenAt: now, LastSeenAt: now})
+		hash := sha256.Sum256([]byte(clientIP + "|" + tenant.Host + "|" + bucket))
+		if err := s.Store.RecordVisit(sitedomain.Visit{SiteID: tenant.SourceSiteID, Domain: tenant.Host, Day: now.In(loc).Format("2006-01-02"), VisitorHash: hex.EncodeToString(hash[:]), ClientIP: clientIP, Region: visitRegion(clientIP), UserID: c.GetUint("user_id"), FirstSeenAt: now, LastSeenAt: now}); err != nil {
+			ginutil.RequestLog(c).Warnw("site_visit_record_failed", "site_id", tenant.SourceSiteID, "domain", tenant.Host, "error", err)
+		}
 	}
 }

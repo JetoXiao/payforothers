@@ -104,7 +104,7 @@ func (s *Store) RecordVisit(v sitedomain.Visit) error {
 	if v.ClientIP != "" {
 		var recent sitedomain.Visit
 		cutoff := v.LastSeenAt.Add(-60 * time.Minute)
-		if err := s.db.Where("site_id = ? AND client_ip = ? AND last_seen_at >= ?", v.SiteID, v.ClientIP, cutoff).Order("last_seen_at DESC").First(&recent).Error; err == nil {
+		if err := s.db.Where("site_id = ? AND domain = ? AND day = ? AND client_ip = ? AND last_seen_at >= ? AND last_seen_at <= ?", v.SiteID, v.Domain, v.Day, v.ClientIP, cutoff, v.LastSeenAt).Order("last_seen_at DESC").First(&recent).Error; err == nil {
 			updates := map[string]interface{}{"last_seen_at": v.LastSeenAt}
 			if v.UserID > 0 {
 				updates["user_id"] = v.UserID

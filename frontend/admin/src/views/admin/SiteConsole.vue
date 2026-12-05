@@ -19,7 +19,7 @@ const tabs: { id: Tab; name: string; subtitle: string }[] = [
   { id: 'overview', name: '经营统计', subtitle: '查看订单、收入、成本与估算毛利。' },
   { id: 'users', name: '注册用户', subtitle: '查看按子站归属的注册用户。' },
   { id: 'orders', name: '来源订单', subtitle: '查看订单来源、用户类型与金额状态。' },
-  { id: 'visits', name: '访问记录', subtitle: '查看站点访问和浏览器去重记录。' },
+  { id: 'visits', name: '访问记录', subtitle: '查看主站和子站的访问去重记录。' },
   { id: 'settings', name: '站点与管理员', subtitle: '维护站点、HTTPS 和管理员个人授权。' },
 ]
 const activeTab = computed(() => tabs.find(item => item.id === tab.value) || tabs[0]!)
@@ -177,7 +177,7 @@ onMounted(async () => {
     <header class="page-header"><div class="heading-row"><div class="heading-icon">⌁</div><div><h1>子站工作台</h1><p>注册归属与下单归属分别记录，账号全站通用。当前统计和列表均来自主站数据。</p></div></div><div class="scope-badge">{{ scope.is_super ? '总管理员 · 全部来源' : `已授权 ${scope.sites.length} 个子站` }}</div></header>
     <p v-if="!scope.is_super && !scope.sites.length" class="notice">当前账号尚未分配站点或菜单，请联系总管理员。</p>
     <div class="filters filter-card">
-      <label>站点<select v-model="selected" @change="search"><option v-if="scope.is_super" value="">全部来源</option><option v-if="scope.is_super" value="0">历史 / 未登记来源</option><option v-for="site in sitesForMenu(tab)" :key="site.id" :value="String(site.id)">{{ site.name }} · {{ site.domain }}{{ site.enabled ? '' : '（停用）' }}</option></select></label>
+      <label>站点<select v-model="selected" @change="search"><option v-if="scope.is_super" value="">全部来源</option><option v-if="scope.is_super" value="0">主站 / 未归属</option><option v-for="site in sitesForMenu(tab)" :key="site.id" :value="String(site.id)">{{ site.name }} · {{ site.domain }}{{ site.enabled ? '' : '（停用）' }}</option></select></label>
       <label>起始日期<input v-model="from" type="date" /></label><label>结束日期<input v-model="to" type="date" /></label>
       <button :disabled="busy" @click="search">{{ busy ? '加载中…' : '查询' }}</button>
     </div>
@@ -195,7 +195,7 @@ onMounted(async () => {
         </div>
         <div class="metrics overview-metrics">
           <article class="metric-card metric-card-users"><div class="metric-icon">人</div><div><small>本期注册用户</small><strong>{{ overview.registered_users }}</strong><span>按注册来源归属</span></div></article>
-          <article class="metric-card metric-card-visits"><div class="metric-icon">访</div><div><small>独立浏览器访问</small><strong>{{ overview.browser_visits }}</strong><span>按站点与日期去重</span></div></article>
+          <article class="metric-card metric-card-visits"><div class="metric-icon">访</div><div><small>访问去重记录</small><strong>{{ overview.browser_visits }}</strong><span>按来源、日期和 IP 合并</span></div></article>
           <article class="metric-card metric-card-currency"><div class="metric-icon">¤</div><div><small>统计币种</small><strong>{{ overview.by_currency.length }}</strong><span>订单金额分币种展示</span></div></article>
         </div>
         <section class="currency-panel">
@@ -225,7 +225,7 @@ onMounted(async () => {
       <table v-if="tab === 'orders'"><thead><tr><th>订单</th><th>来源</th><th>归属子站</th><th>用户类型</th><th>买家</th><th>状态</th><th>金额</th><th>退款</th><th>创建时间</th></tr></thead><tbody><tr v-for="row in orders" :key="row.id"><td><button @click="showOrder(row)">{{ row.order_no }}</button></td><td>{{ row.source_domain || '历史来源' }}</td><td><select v-if="scope.is_super" :value="String(row.source_site_id || 0)" :disabled="assignmentBusy === `order-${row.id}`" @change="assignOrderSite(row, Number(($event.target as HTMLSelectElement).value))"><option value="0">未归属 / 主站</option><option v-for="site in scope.sites" :key="site.id" :value="String(site.id)">{{ site.name }}</option></select><span v-else>{{ row.source_domain || '历史来源' }}</span></td><td><span class="user-type" :class="row.user_id ? 'registered' : 'guest'">{{ row.user_id ? '平台注册用户' : '游客订单' }}</span></td><td>{{ row.buyer_email || '-' }}</td><td>{{ row.status }}</td><td>{{ row.currency }} {{ row.total_amount }}</td><td>{{ row.refunded_amount }}</td><td>{{ fmt(row.created_at) }}</td></tr></tbody></table>
       <table v-if="tab === 'visits'"><thead><tr><th>站点域名</th><th>日期</th><th>IP 地址</th><th>地区</th><th>关联用户</th><th>用户邮箱</th><th>首次访问</th><th>最后访问</th></tr></thead><tbody><tr v-for="row in visits" :key="row.id"><td><span class="source-tag">{{ row.domain }}</span></td><td>{{ row.day }}</td><td class="mono">{{ row.client_ip || '-' }}</td><td>{{ row.region || '未知地区' }}</td><td>{{ row.user_id ? `#${row.user_id}` : '匿名' }}</td><td class="primary-cell">{{ row.user_email || '未关联账号' }}</td><td>{{ fmt(row.first_seen_at) }}</td><td>{{ fmt(row.last_seen_at) }}</td></tr></tbody></table></div></div>
       <p v-if="!busy && total === 0">当前范围没有记录。</p><div class="filters"><button :disabled="page <= 1 || busy" @click="page--; load()">上一页</button><span>第 {{ page }} 页 · 共 {{ total }} 条</span><button :disabled="page * 20 >= total || busy" @click="page++; load()">下一页</button></div>
-      <p v-if="tab === 'visits'" class="muted">同一站点、同一 IP 在 60 分钟内合并记录；这不是人数统计。地区由 IP 地理服务解析，解析失败时显示未知地区。</p>
+      <p v-if="tab === 'visits'" class="muted">全部来源包含主站及子站，主站可通过“主站 / 未归属”筛选。同一域名、同一天、同一 IP 在 60 分钟内合并记录，不跨天合并；这不是人数统计。地区由 IP 地理服务解析。</p>
       <div v-if="detail" class="modal-backdrop" @click.self="detailVersion++; detail = null"><section class="modal-card order-modal"><div class="modal-header"><div><span class="eyebrow">来源订单详情</span><h2>{{ detail.order_no }}</h2></div><button class="icon-button" @click="detailVersion++; detail = null">×</button></div><div class="order-summary"><span>{{ detail.source_domain || '历史来源' }}</span><span class="user-type" :class="detail.user_id ? 'registered' : 'guest'">{{ detail.user_id ? '平台注册用户' : '游客订单' }}</span><span>{{ detail.status }}</span><strong>{{ detail.currency }} {{ detail.total_amount }}</strong></div><p class="muted">订单联系邮箱：{{ detail.buyer_email || '未提供' }}</p><div class="modal-items"><div v-for="(item, i) in detail.items" :key="i" class="item-row"><span>{{ title(item.title) }}</span><strong>× {{ item.quantity }}</strong></div><div v-if="!detail.items?.length" class="muted">暂无商品明细</div></div></section></div>
     </template>
     <template v-if="tab === 'settings' && scope.is_super">
