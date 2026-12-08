@@ -20,6 +20,9 @@ brandLog?.(
 
 
 const app = createApp(App)
+// Keep useful HTML for non-JavaScript clients. Once Vue starts, Unhead owns the
+// page metadata; remove the initial response tags to avoid duplicate canonicals.
+document.querySelectorAll('[data-gpn-seo]').forEach((node) => node.remove())
 const head = createHead()
 const pinia = createPinia()
 

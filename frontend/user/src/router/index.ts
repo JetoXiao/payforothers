@@ -121,11 +121,13 @@ const router = createRouter({
         },
         {
             path: '/products',
-            redirect: '/',
+            name: 'products',
+            component: templateView('Products', () => import('../views/Products.vue')),
         },
         {
             path: '/categories/:slug',
-            redirect: '/',
+            name: 'category-products',
+            component: templateView('Products', () => import('../views/Products.vue')),
         },
         {
             path: '/products/:slug',

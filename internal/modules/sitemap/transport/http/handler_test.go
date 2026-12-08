@@ -69,6 +69,7 @@ func TestGetSitemapFallsBackToRequestHost(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil)
 	req.Host = "store.example"
 	req.Header.Set("X-Forwarded-Proto", "https")
+	req.Header.Set("X-Forwarded-Host", "attacker.example")
 	c.Request = req
 
 	handler.GetSitemap(c)

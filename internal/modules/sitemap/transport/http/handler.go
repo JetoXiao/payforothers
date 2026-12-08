@@ -76,12 +76,9 @@ func (h *Handler) resolveBaseURL(c *gin.Context) string {
 	if c.Request.TLS == nil && c.GetHeader("X-Forwarded-Proto") == "" {
 		scheme = "http"
 	}
-	if proto := c.GetHeader("X-Forwarded-Proto"); proto != "" {
+	if proto := c.GetHeader("X-Forwarded-Proto"); proto == "https" || proto == "http" {
 		scheme = proto
 	}
 	host := c.Request.Host
-	if forwardedHost := c.GetHeader("X-Forwarded-Host"); forwardedHost != "" {
-		host = forwardedHost
-	}
 	return scheme + "://" + host
 }

@@ -37,7 +37,7 @@ func NewService(
 
 const (
 	sitemapCacheTTL    = 5 * time.Minute
-	sitemapCachePrefix = "sitemap:xml:"
+	sitemapCachePrefix = "sitemap:xml:v2:"
 	sitemapMaxFetch    = 50000 // 单次拉取上限，避免极端数据量打爆内存
 )
 
@@ -73,6 +73,7 @@ func (s *Service) GenerateRobots(baseURL string) string {
 	var b strings.Builder
 	b.WriteString("User-agent: *\n")
 	b.WriteString("Disallow: /api/\n")
+	b.WriteString("Allow: /api/v1/public/\n")
 	b.WriteString("Disallow: /admin/\n")
 	b.WriteString("Disallow: /me/\n")
 	b.WriteString("Disallow: /cart\n")
@@ -82,6 +83,7 @@ func (s *Service) GenerateRobots(baseURL string) string {
 	b.WriteString("Disallow: /recharge-orders/\n")
 	b.WriteString("Disallow: /guest/\n")
 	b.WriteString("Disallow: /auth/\n")
+	b.WriteString("Disallow: /reseller/\n")
 	if baseURL != "" {
 		b.WriteString("\n")
 		b.WriteString("Sitemap: ")
@@ -107,7 +109,6 @@ type urlSet struct {
 }
 
 func (s *Service) collectURLs(ctx context.Context, baseURL string) ([]domain.URL, error) {
-	now := time.Now().UTC().Format("2006-01-02")
 	entries := make([]domain.URL, 0, 64)
 
 	// 1. 静态页面
@@ -117,6 +118,8 @@ func (s *Service) collectURLs(ctx context.Context, baseURL string) ([]domain.URL
 		Priority   string
 	}{
 		{"/", "daily", "1.0"},
+		{"/products", "daily", "0.8"},
+		{"/downloads", "weekly", "0.6"},
 		{"/tutorials/chatgpt-recharge", "weekly", "0.9"},
 		{"/terms", "yearly", "0.2"},
 		{"/privacy", "yearly", "0.2"},
@@ -124,7 +127,6 @@ func (s *Service) collectURLs(ctx context.Context, baseURL string) ([]domain.URL
 	for _, p := range staticPages {
 		entries = append(entries, domain.URL{
 			Location:        baseURL + p.Path,
-			LastModified:    now,
 			ChangeFrequency: p.ChangeFreq,
 			Priority:        p.Priority,
 		})

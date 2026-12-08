@@ -41,6 +41,7 @@
 import { computed, defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { useHead } from '@unhead/vue'
 import { useAppStore } from './stores/app'
 import { getActiveTemplate } from './templates/registry'
 import Navbar from './components/Navbar.vue'
@@ -58,6 +59,10 @@ const VaultLayout = defineAsyncComponent(() => import('./templates/vault/layout/
 const appStore = useAppStore()
 const route = useRoute()
 const { t } = useI18n()
+useHead({ meta: () => {
+  const privatePage = /^\/(me|cart|checkout|pay|orders|recharge-orders|guest|auth|reseller)(\/|$)/.test(route.path)
+  return privatePage ? [{ name: 'robots', content: 'noindex, follow' }] : []
+} })
 const isResellerConsole = computed(() => route.meta.resellerConsole === true)
 // getActiveTemplate 读取 appStore.config（响应式），config 加载后会重新计算
 const isVault = computed(() => getActiveTemplate() === 'vault')

@@ -230,3 +230,36 @@ func (h *PublicHandler) loadRelatedPostCards(ctx context.Context, productID uint
 	}
 	return result, nil
 }
+
+// SearchProducts exposes the same public prices, availability and visibility as
+// the storefront API, for initial HTML rendering. No admin fields are returned.
+func (h *PublicHandler) SearchProducts(categoryID, slug string, page, limit int) ([]productpresenter.Product, int64, error) {
+	tenant := reseller.MainTenantContext("")
+	var products []productdomain.Product
+	var total int64
+	if slug != "" {
+		p, err := h.products.GetPublicBySlugForTenant(tenant, slug)
+		if err != nil {
+			return nil, 0, err
+		}
+		products, total = []productdomain.Product{*p}, 1
+	} else {
+		var err error
+		products, total, err = h.products.ListPublicForTenant(tenant, categoryID, "", page, limit)
+		if err != nil {
+			return nil, 0, err
+		}
+	}
+	if err := h.products.ApplyAutoStockCounts(products); err != nil {
+		return nil, 0, err
+	}
+	result := make([]productpresenter.Product, 0, len(products))
+	for i := range products {
+		p, err := h.decoratePublicProductForTenant(&products[i], h.promotions, tenant, nil)
+		if err != nil {
+			return nil, 0, err
+		}
+		result = append(result, p)
+	}
+	return result, total, nil
+}

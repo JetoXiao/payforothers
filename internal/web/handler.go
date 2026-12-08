@@ -101,6 +101,8 @@ func serveIndex(c *gin.Context, body []byte) {
 	c.Data(http.StatusOK, "text/html; charset=utf-8", body)
 }
 
+type IndexRenderer func(*gin.Context, []byte) ([]byte, int)
+
 // serveAsset 返回真实静态文件。assets/ 下是内容寻址的构建产物，可长期强缓存；
 // 其余（favicon.ico、robots.txt 等固定文件名）必须回源校验，否则替换后不会生效。
 func serveAsset(c *gin.Context, fileServer http.Handler, fp string) {
@@ -142,6 +144,7 @@ func RegisterAdmin(r *gin.Engine, prefix string, fsys fs.FS) error {
 	fileServer := http.StripPrefix(prefix, http.FileServer(http.FS(fsys)))
 
 	r.GET(prefix+"/*filepath", func(c *gin.Context) {
+		c.Header("X-Robots-Tag", "noindex, nofollow")
 		fp := strings.TrimPrefix(c.Param("filepath"), "/")
 		if fp == "" || fp == "index.html" {
 			serveIndex(c, cached)
@@ -160,7 +163,7 @@ func RegisterAdmin(r *gin.Engine, prefix string, fsys fs.FS) error {
 //
 // 由于 NoRoute 在所有显式路由（API、uploads、health、admin）之后才匹配，
 // 这里不需要做路径前缀剥离；命中真实文件返回文件，否则 fallback 到 index.html。
-func RegisterUser(r *gin.Engine, fsys fs.FS) error {
+func RegisterUser(r *gin.Engine, fsys fs.FS, renderers ...IndexRenderer) error {
 	if r == nil {
 		return errors.New("nil gin engine")
 	}
@@ -174,6 +177,15 @@ func RegisterUser(r *gin.Engine, fsys fs.FS) error {
 	}
 
 	fileServer := http.FileServer(http.FS(fsys))
+	index := func(c *gin.Context) {
+		if len(renderers) > 0 && renderers[0] != nil {
+			body, status := renderers[0](c, indexCached)
+			c.Header("Cache-Control", indexCacheControl)
+			c.Data(status, "text/html; charset=utf-8", body)
+			return
+		}
+		serveIndex(c, indexCached)
+	}
 
 	r.NoRoute(func(c *gin.Context) {
 		// 后端保留前缀下的未命中请求必须保持 404，不能被 SPA 兜底成 200 HTML：
@@ -186,14 +198,14 @@ func RegisterUser(r *gin.Engine, fsys fs.FS) error {
 
 		fp := strings.TrimPrefix(c.Request.URL.Path, "/")
 		if fp == "" || fp == "index.html" {
-			serveIndex(c, indexCached)
+			index(c)
 			return
 		}
 		if hasFile(fsys, fp) {
 			serveAsset(c, fileServer, fp)
 			return
 		}
-		serveIndex(c, indexCached)
+		index(c)
 	})
 	return nil
 }

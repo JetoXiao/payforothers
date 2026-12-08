@@ -57,7 +57,11 @@
   "downloads": {
     "title": "资源下载",
     "subtitle": "把常用工具、模板和教程集中在这里，文件由 Cloudflare R2 提供稳定、快速的下载服务。",
-    "stats": { "resources": "{count} 个资源", "categories": "{count} 个分类", "delivery": "全球加速" },
+    "stats": {
+      "resources": "{count} 个资源",
+      "categories": "{count} 个分类",
+      "delivery": "全球加速"
+    },
     "libraryEyebrow": "资源库",
     "libraryTitle": "挑选你需要的文件",
     "searchPlaceholder": "搜索资源名称、说明或分类…",
@@ -230,10 +234,10 @@
   },
   "home": {
     "hero": {
-      "title": "精选 GPT 方案，简单拥有。",
-      "subtitle": "ChatGPT 订阅服务，从日常问答、图像创作到代码和深度研究。",
+      "title": "ChatGPT、Codex 与 Gemini，轻松选购。",
+      "subtitle": "ChatGPT Plus / Pro 订阅、Codex 额度充值、Gemini 会员，清晰查看套餐与购买要求。",
       "cta": "浏览商品",
-      "badge": "GPT PRODUCTS · DIGITAL SERVICES",
+      "badge": "AI PRODUCTS · DIGITAL SERVICES",
       "visualFallback": "AI 产品空间",
       "abilities": {
         "reasoningTitle": "深度推理",
@@ -254,18 +258,18 @@
       "support": "技术支持"
     },
     "featured": {
-      "eyebrow": "GPT PRODUCTS",
-      "title": "GPT 订阅方案",
-      "description": "选择适合你的 GPT 订阅方案。",
+      "eyebrow": "AI PRODUCTS",
+      "title": "AI 订阅与额度充值",
+      "description": "选择 ChatGPT、Codex 和 Gemini 商品，查看实时价格、交付方式与兑换说明。",
       "countLabel": "款产品",
       "empty": "暂无商品",
       "viewAll": "查看全部商品"
     },
     "seoIntro": {
-      "title": "ChatGPT 与 GPT 订阅充值服务",
-      "description": "GptPayNow 提供 ChatGPT Plus、GPT Pro 等 GPT 订阅方案，公开展示套餐价格、规格、购买须知与交付说明。用户可在线选购、完成支付并查询订单状态。",
+      "title": "ChatGPT Plus / Pro、Codex 与 Gemini 充值服务",
+      "description": "GptPayNow 提供 ChatGPT Plus、Pro 订阅充值，Codex 250点/500点额度充值和 Gemini Plus、Pro、Ultra 会员。查看价格、规格与账号要求，在线下单后按商品说明完成兑换并查询订单。",
       "scope": "购买前请阅读对应商品详情和 ChatGPT 充值教程；可用地区、账号条件、模型功能与服务周期以商品页面及官方账号页面为准。",
-      "keywords": "ChatGPT代充, ChatGPT充值, GPT Plus充值, GPT Pro充值, AI订阅服务"
+      "keywords": "ChatGPT Plus充值,ChatGPT Pro订阅,Codex额度充值,Codex 250点,Codex 500点,Gemini会员,AI订阅"
     },
     "trust": {
       "selectionTitle": "专注 GPT",

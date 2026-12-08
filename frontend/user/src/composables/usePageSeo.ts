@@ -44,10 +44,7 @@ export function usePageSeo(options: PageSeoOptions = {}) {
   })
 
   const siteName = computed(() => {
-    const lang = appStore.locale
-    const seo = appStore.config?.seo
-    const localized = seo?.title?.[lang]
-    if (localized && String(localized).trim()) return String(localized).trim()
+    // A long global SEO headline is not the brand suffix for every product.
     return String(appStore.config?.brand?.site_name || '').trim()
   })
 
@@ -70,7 +67,7 @@ export function usePageSeo(options: PageSeoOptions = {}) {
 
   const fullTitle = computed(() => {
     if (pageTitle.value && siteName.value && pageTitle.value !== siteName.value) {
-      return `${pageTitle.value} - ${siteName.value}`
+      return pageTitle.value.includes(siteName.value) ? pageTitle.value : `${pageTitle.value} - ${siteName.value}`
     }
     return pageTitle.value || siteName.value || undefined
   })

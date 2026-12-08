@@ -561,11 +561,11 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
       return [{ rel: 'canonical', href: canonicalUrl.value }]
     },
     meta: () => {
-      if (!product.value) return []
+      if (!product.value) return [{ name: 'robots', content: loading.value ? 'index, follow' : 'noindex, follow' }]
       const seoMeta = product.value.seo_meta || {}
       const seoKeywords = getLocalizedText(seoMeta.keywords) || (typeof seoMeta.keywords === 'string' ? seoMeta.keywords : '')
       const seoDescription = getLocalizedText(seoMeta.description) || (typeof seoMeta.description === 'string' ? seoMeta.description : '')
-      const tags = []
+      const tags = [{ name: 'robots', content: 'index, follow, max-image-preview:large' }] as Array<{ name?: string; property?: string; content: string }>
 
       if (seoKeywords) tags.push({ name: 'keywords', content: seoKeywords })
       if (seoDescription) tags.push({ name: 'description', content: seoDescription })
@@ -578,7 +578,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
         tags.push({ property: 'og:description', content: seoDescription })
       }
       if (images.value && images.value.length > 0) {
-        tags.push({ property: 'og:image', content: images.value[0] })
+        tags.push({ property: 'og:image', content: images.value[0] || '' })
       }
       if (canonicalUrl.value) {
         tags.push({ property: 'og:url', content: canonicalUrl.value })
@@ -592,7 +592,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
         tags.push({ name: 'twitter:description', content: seoDescription })
       }
       if (images.value && images.value.length > 0) {
-        tags.push({ name: 'twitter:image', content: images.value[0] })
+        tags.push({ name: 'twitter:image', content: images.value[0] || '' })
       }
 
       return tags
@@ -620,12 +620,22 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
         },
       }
       if (description) jsonLd.description = description
-      if (images.value.length > 0) jsonLd.image = images.value
+      if (images.value.length > 0) jsonLd.image = images.value.map((value: string) => new URL(value, canonicalUrl.value || window.location.origin).href)
+      jsonLd.offers = activeSkus.value.map((sku: any) => ({
+        '@type': 'Offer',
+        sku: sku.sku_code,
+        name: getLocalizedText(sku.spec_values),
+        price: hasSkuPromotionPrice(sku) ? getSkuPromotionPriceAmount(sku) : sku.price_amount,
+        priceCurrency: currency,
+        url: canonicalUrl.value,
+        availability: sku.is_sold_out ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
+      }))
       if (product.value.category?.name) {
         jsonLd.category = getLocalizedText(product.value.category.name)
       }
 
       return [{
+        key: 'product-schema',
         type: 'application/ld+json',
         innerHTML: JSON.stringify(jsonLd),
       }]

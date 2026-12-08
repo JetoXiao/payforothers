@@ -4,7 +4,7 @@
       <!-- Page Header -->
       <div class="mb-10 border-b pb-10">
         <p class="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">{{ t('products.categories') }}</p>
-        <h1 class="text-4xl font-semibold tracking-[-0.04em] text-foreground md:text-5xl">{{ t('nav.products') }}</h1>
+        <h1 class="text-4xl font-semibold tracking-[-0.04em] text-foreground md:text-5xl">{{ seoCategoryName || t('nav.products') }}</h1>
         <p class="mx-0 mt-4 max-w-2xl text-base leading-7 text-muted-foreground">
           {{ t('products.subtitle') }}
         </p>
@@ -145,6 +145,9 @@ const seoCategoryName = computed(() => {
 })
 usePageSeo({
   canonicalPath: () => route.path,
+  description: () => seoCategoryName.value
+    ? `查看 ${seoCategoryName.value} 相关商品、套餐价格、账号要求、卡密交付与兑换说明。`
+    : '查看 ChatGPT、Codex 与 Gemini 商品，比较套餐规格、价格及购买要求。',
   title: () => {
     if (route.name === 'category-products') {
       return seoCategoryName.value || t('nav.products')

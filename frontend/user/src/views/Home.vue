@@ -37,6 +37,12 @@
           <span class="hidden text-sm font-medium text-muted-foreground sm:block">{{ products.length }} {{ t('home.featured.countLabel') }}</span>
         </div>
 
+        <nav aria-label="商品分类与使用指南" class="mb-7 flex flex-wrap gap-3 text-sm">
+          <router-link to="/categories/chatgpt" class="rounded-full border bg-card px-4 py-2 hover:text-primary">ChatGPT Plus / Pro</router-link>
+          <router-link to="/products/codex-credits" class="rounded-full border bg-card px-4 py-2 hover:text-primary">Codex 额度充值</router-link>
+          <router-link to="/categories/gemini" class="rounded-full border bg-card px-4 py-2 hover:text-primary">Gemini</router-link>
+          <router-link to="/tutorials/chatgpt-recharge" class="rounded-full border bg-card px-4 py-2 hover:text-primary">{{ t('tutorial.title') }}</router-link>
+        </nav>
         <div v-if="products.length" class="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           <ProductCard v-for="(product, idx) in products" :key="product.id" :product="product" :index="idx" :animation-step="35" :accent="accentClass(product, idx)" @click="goToProduct" @quick-buy="openQuickBuy" />
         </div>
@@ -106,16 +112,16 @@ useHead({
       '@type': 'Organization',
       name: 'GptPayNow',
       url: 'https://www.gptpaynow.com/',
-      description: 'ChatGPT 与 GPT 订阅充值服务，提供商品详情、在线下单、订单查询和充值教程。',
+      description: 'ChatGPT Plus / Pro、Codex 额度充值和 Gemini 会员，提供商品详情、在线下单、订单查询和兑换说明。',
       areaServed: 'Worldwide',
-      knowsAbout: ['ChatGPT', 'GPT Plus', 'GPT Pro', 'Claude subscription'],
+      knowsAbout: ['ChatGPT Plus', 'ChatGPT Pro', 'Codex credits', 'Gemini'],
     }),
   }],
 })
 
 usePageSeo({
   canonicalPath: () => '/',
-  title: () => t('home.hero.title'),
+  title: () => t('home.seoIntro.title'),
   description: () => t('home.seoIntro.description'),
   keywords: () => t('home.seoIntro.keywords'),
 })

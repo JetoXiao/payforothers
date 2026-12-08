@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -83,7 +84,7 @@ func TestGenerateCachesRenderedDocument(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generate failed: %v", err)
 	}
-	if cache.setKey != "sitemap:xml:https://example.com" {
+	if cache.setKey != "sitemap:xml:v2:https://example.com" {
 		t.Fatalf("cache key got %q", cache.setKey)
 	}
 	if cache.setValue != document || cache.setValue == "" {
@@ -94,5 +95,28 @@ func TestGenerateCachesRenderedDocument(t *testing.T) {
 	}
 	if catalog.calls != 2 || posts.calls != 1 {
 		t.Fatalf("cache miss source calls: catalog=%d posts=%d", catalog.calls, posts.calls)
+	}
+}
+
+func TestSitemapDiscoveryAndHonestModificationDates(t *testing.T) {
+	s, err := NewService(&catalogStub{}, &postStub{}, &cacheStub{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	xml, err := s.Generate(context.Background(), "https://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"/products</loc>", "/downloads</loc>", "/tutorials/chatgpt-recharge</loc>"} {
+		if !strings.Contains(xml, p) {
+			t.Fatalf("missing %s", p)
+		}
+	}
+	if strings.Contains(xml, "<lastmod>") {
+		t.Fatal("static pages must not pretend to change every request")
+	}
+	robots := s.GenerateRobots("https://example.com")
+	if !strings.Contains(robots, "Allow: /api/v1/public/") || !strings.Contains(robots, "Disallow: /admin/") {
+		t.Fatal(robots)
 	}
 }
