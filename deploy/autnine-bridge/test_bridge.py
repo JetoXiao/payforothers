@@ -102,6 +102,97 @@ class BridgeTest(unittest.TestCase):
         self.catalog[0]['country']='IN'
         self.assertEqual(self.app.products()[0]['skus'][0]['stock_quantity'],0)
 
+    def credit_setup(self, credits=250, cost=72, quantity=1):
+        entry=json.loads(Path(__file__).with_name('codex-credits.json').read_text(encoding='utf-8'))
+        self.app.catalog=[entry]
+        self.credit_entry=entry
+        self.credit_plans=[{'code':'CREDIT','country':'','provider':'openai','product_type':'credit','can_generate':True,
+                            'credit_tiers':[{'credit_quantity':250,'unit_price_cny':72,'can_generate':True},
+                                            {'credit_quantity':500,'unit_price_cny':140,'can_generate':True},
+                                            {'credit_quantity':1000,'unit_price_cny':273,'can_generate':True}]}]
+        sku=6 if credits==250 else 7
+        with sqlite3.connect(self.shop) as db:
+            db.execute('UPDATE order_items SET cost_price=?,quantity=?',(str(cost),quantity))
+            db.execute('UPDATE product_mappings SET upstream_product_id=6')
+            db.execute('UPDATE sku_mappings SET upstream_sku_id=?',(sku,))
+        db.close()
+        self.response={'count':quantity,'batch_id':'TEST-CREDIT','total_cost_cny':cost*quantity,
+                       'items':[{'cdk':f'TEST-CREDIT-{i}','plan_code':'CREDIT','credit_quantity':credits} for i in range(quantity)]}
+        def request(method,path,body=None,idem=None):
+            if path=='/plans':return self.credit_plans
+            if path=='/wallet':return {'available_cny':1000}
+            self.posts.append((body,idem))
+            return self.response
+        self.app.request=request
+        return {**self.body,'sku_id':sku,'quantity':quantity}
+
+    def test_credit_catalog_includes_only_requested_skus(self):
+        self.credit_setup()
+        product=self.app.products()[0]
+        self.assertEqual([s['id'] for s in product['skus']],[6,7])
+        self.assertEqual([s['credit_quantity'] for s in product['skus']],[250,500])
+        self.assertEqual([s['stock_quantity'] for s in product['skus']],[13,7])
+        self.assertEqual([s['price_amount'] for s in product['skus']],['72','140'])
+
+    def test_credit_250_delivery_and_idempotency(self):
+        body=self.credit_setup()
+        result=self.app.create(body)
+        self.assertEqual(self.app.create(body),result)
+        self.assertEqual(len(self.posts),1)
+        payload=self.posts[0][0]
+        self.assertEqual((payload['plan_code'],payload['credit_quantity'],payload['count']),('CREDIT',250,1))
+        self.assertEqual(self.app.order(result['order_id'])['fulfillment']['payload'],'TEST-CREDIT-0')
+
+    def test_credit_500_uses_selected_sku_price_and_quantity(self):
+        body=self.credit_setup(500,140,2)
+        result=self.app.create(body)
+        self.assertEqual(self.posts[0][0]['credit_quantity'],500)
+        self.assertEqual(self.posts[0][0]['count'],2)
+        self.assertEqual(result['amount'],'280')
+
+    def test_credit_missing_or_disabled_tier_hides_stock(self):
+        body=self.credit_setup(500,140)
+        self.credit_plans[0]['credit_tiers'][1]['can_generate']=False
+        self.assertEqual(self.app.products()[0]['skus'][1]['stock_quantity'],0)
+        self.assertFailure(body,'insufficient_balance')
+        self.assertFalse(self.posts)
+        self.credit_plans[0]['credit_tiers']=self.credit_plans[0]['credit_tiers'][:1]
+        self.assertEqual(self.app.products()[0]['skus'][1]['stock_quantity'],0)
+
+    def test_credit_cost_increase_blocks_purchase(self):
+        body=self.credit_setup(500,140)
+        self.credit_plans[0]['credit_tiers'][1]['unit_price_cny']=141
+        self.assertFailure(body,'price_changed')
+        self.assertFalse(self.posts)
+
+    def test_credit_mismatched_delivery_is_quarantined(self):
+        body=self.credit_setup(500,140)
+        self.response['items'][0]['credit_quantity']=250
+        self.assertFailure(body,'manual_review')
+        self.assertFailure(body,'manual_review')
+        self.assertEqual(len(self.posts),1)
+
+    def test_credit_changed_configuration_does_not_replay(self):
+        body=self.credit_setup()
+        self.app.create(body)
+        self.credit_entry['product']['skus'][0]['credit_quantity']=500
+        self.assertFailure(body,'idempotency_conflict')
+        self.assertEqual(len(self.posts),1)
+
+    def test_credit_timeout_restart_reuses_saved_payload(self):
+        body=self.credit_setup(500,140)
+        original=self.app.request
+        def timeout(method,path,body=None,idem=None):
+            if method=='POST':
+                self.posts.append((body,idem));raise Failure('upstream_unavailable','timeout',503)
+            return original(method,path,body,idem)
+        self.app.request=timeout
+        self.assertFailure(body,'upstream_unavailable')
+        self.app=Bridge(self.app.state,self.shop,self.app.catalog,'TEST-KEY','shared',self.key)
+        self.app.request=original
+        self.app.create(body)
+        self.assertEqual(self.posts[0],self.posts[1])
+
     def test_gemini_catalog_routes_each_monthly_plan(self):
         catalog=json.loads(Path(__file__).with_name('gemini-products.json').read_text(encoding='utf-8'))
         expected=[(27,32,'GEMINI_PLUS_MONTH','JP',39,49),(29,34,'GEMINI_PRO_MONTH','PH',130,169),

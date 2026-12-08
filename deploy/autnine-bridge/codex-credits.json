@@ -1,0 +1,83 @@
+{
+  "source_url": "https://autnine.com/products/codex",
+  "slug": "codex-credits",
+  "plan_code": "CREDIT",
+  "product_type": "credit",
+  "country": "",
+  "retail_prices": {
+    "6": 88,
+    "7": 168
+  },
+  "product": {
+    "id": 6,
+    "category_id": 1,
+    "title": {
+      "zh-CN": "Codex 额度充值｜250 点 / 500 点",
+      "zh-TW": "Codex 額度儲值｜250 點 / 500 點",
+      "en-US": "Codex Credit Top-Up | 250 / 500 Credits"
+    },
+    "description": {
+      "zh-CN": "Codex 额度充值卡密，仅提供 250 点和 500 点两档。支付后自动交付卡密，按兑换页指引充值本人账号；这是额度充值，不是 Plus / Pro 会员订阅。",
+      "zh-TW": "Codex 額度儲值卡密，僅提供 250 點與 500 點兩檔。付款後自動交付卡密，依兌換頁指引儲值本人帳戶；這是額度儲值，不是 Plus / Pro 會員訂閱。",
+      "en-US": "Codex credit top-up codes in exactly two tiers: 250 or 500 credits. Automatic code delivery after payment, redeem for your own account. This is a credit top-up, not a Plus or Pro membership."
+    },
+    "content": {
+      "zh-CN": "<h2>商品说明</h2><p>本商品为 Codex 额度充值，提供 250 点和 500 点两档，请按需要选择；每件对应所选档位的一张充值卡密。</p><p><strong>额度充值不等于开通或续期 ChatGPT Plus / Pro 会员，也不代表无限使用。</strong>可兑换的账号条件、到账额度和使用有效期以兑换页及账号实际页面为准。</p><h2>下单与交付</h2><p>确认档位并支付后，系统自动采购所选额度的 CDK 并交付至订单详情。卡密交付与额度到账是两个步骤，请在取得卡密后自行兑换，不要公开或转发完整卡密。</p><h2>充值方式</h2><p>前往下方兑换服务，选择对应的 Codex / Credit 充值项目，按照当前指引为本人账号完成兑换。操作前请确认账号可用、支持该充值类型，并核对所选额度。</p><p><a href=\"https://966qjy.xyz\" target=\"_blank\" rel=\"noopener noreferrer\">前往卡密兑换服务</a></p><p>如第三方兑换流程需要账号授权信息，请核对域名、权限及数据用途；不要将密码、Cookie、Session、Token、验证码或恢复码发给本站客服。</p><h2>到账与售后</h2><p>兑换完成后，请在账号的额度页面确认实际到账。兑换失败、未到账或交付异常，请提供订单号和脱敏截图，联系 GptPayNow 微信客服 think-more-9。</p><p>本商品不承诺账号免封禁或保证任何模型的固定用量。GptPayNow 为独立服务平台，不代表 OpenAI 官方。</p>",
+      "zh-TW": "<h2>商品說明</h2><p>Codex 額度儲值提供 250 點和 500 點兩檔，每件對應所選規格的一張充值卡密。</p><p><strong>額度儲值不等於開通或續期 ChatGPT Plus / Pro 會員，也不代表無限使用。</strong>帳戶條件、到帳額度和有效期以兌換頁及帳戶實際顯示為準。</p><h2>交付與兌換</h2><p>付款確認後自動採購所選規格的 CDK，交付至訂單詳情。請到兌換服務按 Codex / Credit 項目指引為本人帳戶儲值；不要公開完整卡密。</p><p><a href=\"https://966qjy.xyz\" target=\"_blank\" rel=\"noopener noreferrer\">前往卡密兌換服務</a></p><p>請先核對帳戶可用性、授權權限與資料用途；不要向本站客服提供密碼、Cookie、Session、Token、驗證碼或復原碼。</p><h2>到帳與售後</h2><p>完成後核對帳戶額度。兌換失敗、未到帳或交付異常，請提供訂單號及去識別化截圖聯絡微信客服 think-more-9。GptPayNow 為獨立服務，不代表 OpenAI 官方。</p>",
+      "en-US": "<h2>Product</h2><p>Codex credit top-up in two tiers only: 250 or 500 credits. One unit delivers one CDK for the selected tier.</p><p><strong>This does not activate or renew ChatGPT Plus / Pro and does not provide unlimited usage.</strong>Eligible accounts, credited amount and expiration follow the redemption service and your account page.</p><h2>Delivery and redemption</h2><p>After payment confirmation the selected credit code is procured automatically and delivered to the order. Redeem at the Codex / Credit section using your own eligible account. Code delivery and credit activation are separate steps.</p><p><a href=\"https://966qjy.xyz\" target=\"_blank\" rel=\"noopener noreferrer\">Open redemption service</a></p><p>Verify domains, authorization permissions and data usage first. Never send passwords, cookies, sessions, tokens or verification/recovery codes to store support.</p><h2>Support</h2><p>Check the credited balance after redemption. For delivery or activation issues provide the order number and redacted screenshots; WeChat support: think-more-9. GptPayNow is independent and is not affiliated with OpenAI.</p>"
+    },
+    "seo_meta": {
+      "description": {
+        "zh-CN": "Codex 额度充值卡密，仅提供 250 点和 500 点两档。支付后自动交付卡密，按兑换页指引充值本人账号；这是额度充值，不是 Plus / Pro 会员订阅。",
+        "zh-TW": "Codex 額度儲值卡密，僅提供 250 點與 500 點兩檔。付款後自動交付卡密，依兌換頁指引儲值本人帳戶；這是額度儲值，不是 Plus / Pro 會員訂閱。",
+        "en-US": "Codex credit top-up codes in exactly two tiers: 250 or 500 credits. Automatic code delivery after payment, redeem for your own account. This is a credit top-up, not a Plus or Pro membership."
+      },
+      "keywords": {
+        "zh-CN": "Codex,Codex额度充值,250点,500点,Credit",
+        "zh-TW": "Codex,Codex额度充值,250点,500点,Credit",
+        "en-US": "Codex,Codex额度充值,250点,500点,Credit"
+      }
+    },
+    "price_amount": "72.00",
+    "currency": "CNY",
+    "fulfillment_type": "auto",
+    "manual_form_schema": {},
+    "is_active": true,
+    "images": [],
+    "tags": [
+      "Codex",
+      "额度充值",
+      "250点",
+      "500点",
+      "卡密交付"
+    ],
+    "skus": [
+      {
+        "id": 6,
+        "sku_code": "CODEX_CREDIT_250",
+        "credit_quantity": 250,
+        "spec_values": {
+          "zh-CN": "250 点额度",
+          "zh-TW": "250 點額度",
+          "en-US": "250 credits"
+        },
+        "price_amount": "72.00",
+        "stock_quantity": 0,
+        "is_active": true
+      },
+      {
+        "id": 7,
+        "sku_code": "CODEX_CREDIT_500",
+        "credit_quantity": 500,
+        "spec_values": {
+          "zh-CN": "500 点额度",
+          "zh-TW": "500 點額度",
+          "en-US": "500 credits"
+        },
+        "price_amount": "140.00",
+        "stock_quantity": 0,
+        "is_active": true
+      }
+    ]
+  }
+}

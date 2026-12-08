@@ -82,6 +82,30 @@ class Bridge:
             raise Failure('upstream_unavailable', 'Upstream operation failed', 503)
         return result['data']
 
+    @staticmethod
+    def offer(entry, sku, plan):
+        """Resolve only the configured SKU's tier; never substitute another tier."""
+        kind = entry.get('product_type', 'subscription')
+        enabled = (plan.get('can_generate') is True and plan.get('product_type') == kind
+                   and plan.get('country') == entry['country'])
+        source = plan
+        if kind == 'credit':
+            quantity = sku.get('credit_quantity')
+            if type(quantity) is not int or quantity <= 0 or plan.get('provider') != 'openai':
+                return Decimal(0), False
+            source = next((tier for tier in plan.get('credit_tiers') or []
+                           if type(tier.get('credit_quantity')) is int and tier['credit_quantity'] == quantity), {})
+            enabled = enabled and source.get('can_generate') is True
+        elif kind != 'subscription':
+            return Decimal(0), False
+        try:
+            price = Decimal(str(source.get('unit_price_cny') or 0))
+        except (ArithmeticError, ValueError):
+            return Decimal(0), False
+        if not price.is_finite() or price <= 0:
+            return Decimal(0), False
+        return price, enabled
+
     def products(self):
         plans = {p['code']: p for p in self.request('GET', '/plans')}
         wallet = self.request('GET', '/wallet')
@@ -90,17 +114,18 @@ class Bridge:
         for item in self.catalog:
             product = json.loads(json.dumps(item['product']))
             plan = plans.get(item['plan_code'], {})
-            price = Decimal(str(plan.get('unit_price_cny') or 0))
-            enabled = plan.get('can_generate') is True and price > 0 and plan.get('product_type') == 'subscription'
-            # A changed upstream region needs an operator review of the listing.
-            enabled = enabled and plan.get('country') == item['country']
-            stock = min(100, max(0, int(balance // price))) if enabled else 0
-            product['price_amount'] = str(price if price > 0 else Decimal(product['price_amount']))
             # Keep visible sold-out listings instead of silently dropping products.
             product['is_active'] = True
+            prices = []
             for sku in product['skus']:
-                sku.update(price_amount=product['price_amount'], stock_quantity=stock,
+                price, enabled = self.offer(item, sku, plan)
+                if price > 0:
+                    sku['price_amount'] = str(price)
+                prices.append(Decimal(str(sku.get('price_amount') or product['price_amount'])))
+                stock = min(100, max(0, int(balance // price))) if enabled else 0
+                sku.update(stock_quantity=stock,
                            stock_status='in_stock' if stock else 'sold_out', is_active=True)
+            product['price_amount'] = str(min(prices))
             products.append(product)
         return products
 
@@ -152,7 +177,13 @@ class Bridge:
         with self.lock:
             entry, cost_limit = self.verify_paid_order(body)
             number, quantity = body['downstream_order_no'], body['quantity']
+            configured_sku = next(s for s in entry['product']['skus'] if s['id'] == body['sku_id'])
+            credit_quantity = configured_sku.get('credit_quantity', 0) if entry.get('product_type') == 'credit' else 0
             identity = {'order': number, 'sku': body['sku_id'], 'quantity': quantity, 'plan': entry['plan_code']}
+            # Preserve existing subscription fingerprints and include the credit
+            # tier for new credit orders, so changing a tier cannot replay a sale.
+            if entry.get('product_type') == 'credit':
+                identity['credit_quantity'] = credit_quantity
             fingerprint = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
             with self.db() as db:
                 row = db.execute('SELECT * FROM purchases WHERE order_no=?', (number,)).fetchone()
@@ -166,13 +197,14 @@ class Bridge:
                     raise Failure('manual_review', 'Unresolved purchase is older than 12 hours; reconcile before retrying')
                 if not row:
                     product = next(p for p in self.products() if p['id'] == entry['product']['id'])
-                    price = Decimal(product['price_amount'])
-                    if product['skus'][0]['stock_quantity'] < quantity:
+                    selected_sku = next(s for s in product['skus'] if s['id'] == body['sku_id'])
+                    price = Decimal(selected_sku['price_amount'])
+                    if selected_sku['stock_quantity'] < quantity:
                         raise Failure('insufficient_balance', 'Insufficient upstream balance or plan unavailable')
                     if cost_limit <= 0 or price * quantity > cost_limit:
                         raise Failure('price_changed', 'Upstream price exceeds order cost snapshot; manual review required')
                     payload = {'plan_code':entry['plan_code'], 'count':quantity, 'prefix':'GPTPAYNOW',
-                               'credit_quantity':0, 'batch_name':'GptPayNow '+number, 'note':'GptPayNow CDK delivery'}
+                               'credit_quantity':credit_quantity, 'batch_name':'GptPayNow '+number, 'note':'GptPayNow CDK delivery'}
                     idem = 'GPN-' + hashlib.sha256(number.encode()).hexdigest()
                     db.execute('INSERT INTO purchases(order_no,fingerprint,body,upstream_key,state,created,updated) VALUES (?,?,?,?,?,?,?)',
                                (number,fingerprint,json.dumps(payload,sort_keys=True),idem,'pending',time.time(),time.time()))
@@ -183,6 +215,8 @@ class Bridge:
             codes = [c.get('cdk') for c in cards]
             valid = result.get('count') == quantity and len(cards) == quantity and all(isinstance(c,str) and c and '\n' not in c and '\r' not in c for c in codes)
             valid = valid and len(set(codes)) == quantity and all(c.get('plan_code') == entry['plan_code'] for c in cards)
+            if entry.get('product_type') == 'credit':
+                valid = valid and all(type(c.get('credit_quantity')) is int and c['credit_quantity'] == credit_quantity for c in cards)
             try:
                 amount = Decimal(str(result['total_cost_cny']))
                 valid = valid and amount.is_finite() and amount > 0 and amount <= cost_limit and bool(result.get('batch_id'))
