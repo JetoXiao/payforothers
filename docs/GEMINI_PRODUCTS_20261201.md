@@ -2,6 +2,13 @@
 
 新增分类 `gemini`（线上分类 ID 2），以下四款均已在主站发布。
 
+## 2026-12-09 Pro / Ultra 30TB 上游核对
+
+- Pro 对应用户指定的 Autnine `gemini-pro`：商品 29 / SKU 34、`GEMINI_PRO_MONTH` / PH；现有本地商品 21 / SKU 21、映射 10 已匹配，保留映射。
+- Ultra 30TB 对应用户指定的 Autnine `gemini-ultra-30tb`：商品 32 / SKU 37、`GEMINI_ULTRA_30TB`。上游渠道变更为 US，已核验后更新目录；不解除地区变化保护。
+- 两款商品与 SKU 的当前采购成本对齐上游，避免旧成本快照低于当前采购费用而阻断后续新订单。
+- 售价仍为 Pro 169 CNY / Ultra 30TB 1580 CNY；同步库存，保留现有图片、标题与其他配置。历史订单快照不回写。
+
 ## 2026-12-09 Ultra 20TB 渠道核对与售价调整
 
 - 用户指定来源为 `https://autnine.com/products/gemini-ultra-20tb`。
