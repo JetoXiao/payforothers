@@ -160,7 +160,7 @@
           </div>
 
           <template v-if="!walletOnlyPayment">
-            <div v-if="requiresOnlineChannel && paymentChannels.length > 0" class="grid gap-2.5 sm:grid-cols-2">
+            <div v-if="requiresOnlineChannel && paymentChannels.length > 0" class="grid gap-2.5" :class="paymentChannels.length === 1 ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'">
               <button
                 v-for="channel in paymentChannels"
                 :key="channel.id"

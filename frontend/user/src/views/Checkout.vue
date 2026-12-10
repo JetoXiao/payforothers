@@ -296,7 +296,7 @@
 
             <!-- Channel Grid (hidden in wallet-only mode) -->
             <template v-if="!walletOnlyPayment">
-              <div v-if="requiresOnlineChannel && paymentChannels.length > 0" class="grid grid-cols-2 gap-2">
+              <div v-if="requiresOnlineChannel && paymentChannels.length > 0" class="grid gap-2" :class="paymentChannels.length === 1 ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'">
                 <button v-for="channel in paymentChannels" :key="channel.id"
                   type="button"
                   :disabled="isChannelDisabledForAmount(channel)"
