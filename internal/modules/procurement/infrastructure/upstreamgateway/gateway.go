@@ -84,6 +84,25 @@ func (s *session) CancelOrder(ctx context.Context, orderID uint) error {
 	return s.adapter.CancelOrder(ctx, orderID)
 }
 
+func (s *session) GetRedemption(ctx context.Context, orderID uint) (*procurementcontract.OrderRedemption, error) {
+	reader, ok := s.adapter.(upstream.RedemptionReader)
+	if !ok {
+		return &procurementcontract.OrderRedemption{Reason: "unsupported", Cards: []procurementcontract.RedemptionCard{}}, nil
+	}
+	detail, err := reader.GetRedemption(ctx, orderID)
+	if err != nil || detail == nil {
+		return nil, err
+	}
+	result := &procurementcontract.OrderRedemption{Supported: detail.Supported, Reason: detail.Reason, CheckedAt: detail.CheckedAt, Cards: []procurementcontract.RedemptionCard{}}
+	for _, card := range detail.Cards {
+		result.Cards = append(result.Cards, procurementcontract.RedemptionCard{
+			Index: card.Index, CardHint: card.CardHint, Status: card.Status,
+			PlanLabel: card.PlanLabel, UsedAt: card.UsedAt, ExpiresAt: card.ExpiresAt,
+		})
+	}
+	return result, nil
+}
+
 func fromUpstreamFulfillment(value *upstream.UpstreamFulfillment) *procurementcontract.Fulfillment {
 	if value == nil {
 		return nil

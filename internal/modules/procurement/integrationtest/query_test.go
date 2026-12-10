@@ -1,6 +1,7 @@
 package procurement_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -18,6 +19,77 @@ import (
 
 	"github.com/shopspring/decimal"
 )
+
+func TestProcurementRedemptionUsesSavedIdentityAndPropagatesFailures(t *testing.T) {
+	db := setupProcurementTestDB(t)
+	order := createProcTestOrder(t, db, "REDEMPTION-ORDER", constants.OrderStatusDelivered, constants.FulfillmentTypeUpstream)
+	mode, requests := "success", 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/upstream/orders/888/redemption" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		if r.Header.Get("Dujiao-Next-Signature") == "" {
+			t.Error("query must be signed")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch mode {
+		case "success":
+			_, _ = w.Write([]byte(`{"supported":true,"checked_at":"2026-12-10T08:00:00Z","cards":[{"index":1,"card_hint":"****ABCD","status":"used","used_at":"2026-12-10T07:58:04Z"}]}`))
+		case "unsupported":
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error_code":"not_supported"}`))
+		case "failed":
+			_, _ = w.Write([]byte(`{"ok":false,"error_code":"unauthorized"}`))
+		case "timeout":
+			<-r.Context().Done()
+		}
+	}))
+	defer server.Close()
+	connections := newTestSiteConnectionService(db, "test-key", t.TempDir())
+	connection, err := connections.Create(siteconnectionapp.CreateInput{
+		Name: "redemption", BaseURL: server.URL, ApiKey: "key", ApiSecret: "secret", Protocol: constants.ConnectionProtocolDujiaoNext,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	proc := createTestProcurementOrder(t, db, connection.ID, order.ID, order.OrderNo, constants.ProcurementStatusFulfilled)
+	if err := db.Model(proc).Update("upstream_order_id", 888).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc := newTestProcurementService(db, connections)
+	result, err := svc.GetRedemptionForLocalOrder(context.Background(), order.ID)
+	if err != nil || !result.Supported || len(result.Cards) != 1 || result.Cards[0].Status != "used" {
+		t.Fatalf("result=%+v err=%v", result, err)
+	}
+	mode = "failed"
+	if _, err = svc.GetRedemptionForLocalOrder(context.Background(), order.ID); err == nil {
+		t.Fatal("HTTP 200 error envelope must not be treated as unused")
+	}
+	mode = "unsupported"
+	result, err = svc.GetRedemptionForLocalOrder(context.Background(), order.ID)
+	if err != nil || result.Supported || result.Reason != "unsupported" {
+		t.Fatalf("result=%+v err=%v", result, err)
+	}
+	mode = "timeout"
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	if _, err = svc.GetRedemptionForLocalOrder(ctx, order.ID); err == nil {
+		t.Fatal("context timeout must propagate")
+	}
+	before := requests
+	result, err = svc.GetRedemptionForLocalOrder(context.Background(), 999999)
+	if err != nil || result.Reason != "no_procurement" || requests != before {
+		t.Fatalf("missing procurement: %+v %v", result, err)
+	}
+	var unchanged ProcurementOrder
+	if err := db.First(&unchanged, proc.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if unchanged.Status != constants.ProcurementStatusFulfilled {
+		t.Fatal("read-only query changed procurement state")
+	}
+}
 
 func TestProcurementStoreExcludesSoftDeletedRows(t *testing.T) {
 	db := setupProcurementTestDB(t)

@@ -1,12 +1,15 @@
 package orderhttp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
+	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 
@@ -80,12 +83,81 @@ type PaymentChannelDirectory interface {
 
 // AdminHandler 处理后台订单 HTTP。
 type AdminHandler struct {
+	redemption OrderRedemptionReader
 	orders     OrderQuery
 	users      UserDirectory
 	coupons    CouponLookup
 	promotions PromotionLookup
 	payments   PaymentDirectory
 	channels   PaymentChannelDirectory
+}
+
+type OrderRedemptionReader interface {
+	GetRedemptionForLocalOrder(context.Context, uint) (*procurementcontract.OrderRedemption, error)
+}
+
+func (h *AdminHandler) WithRedemption(reader OrderRedemptionReader) *AdminHandler {
+	h.redemption = reader
+	return h
+}
+
+type AdminOrderRedemption struct {
+	OrderID uint   `json:"order_id"`
+	OrderNo string `json:"order_no"`
+	procurementcontract.OrderRedemption
+}
+
+// AdminGetOrderRedemption is protected by the same order RBAC and site scope.
+// Failures stay distinct from unused cards, including in a partially available
+// multi-product order. Queries do not change the order's delivery status.
+func (h *AdminHandler) AdminGetOrderRedemption(c *gin.Context) {
+	id, err := ginutil.ParseParamUint(c, "id")
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_item_invalid", nil)
+		return
+	}
+	order, err := h.orders.GetOrderForAdmin(id)
+	if errors.Is(err, ErrOrderNotFound) || (err == nil && order == nil) {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		return
+	}
+	if err != nil || h.redemption == nil {
+		ginutil.RespondErrorWithMsg(c, response.CodeInternal, "卡密兑换状态查询暂不可用，请稍后重试", nil)
+		return
+	}
+	orders := []orderdomain.Order{*order}
+	orders = append(orders, order.Children...)
+	results := make([]AdminOrderRedemption, len(orders))
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 24*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	limit := make(chan struct{}, 4)
+	for i, item := range orders {
+		wg.Add(1)
+		go func(i int, item orderdomain.Order) {
+			defer wg.Done()
+			result := AdminOrderRedemption{OrderID: item.ID, OrderNo: item.OrderNo,
+				OrderRedemption: procurementcontract.OrderRedemption{Reason: "query_failed", Cards: []procurementcontract.RedemptionCard{}}}
+			defer func() { results[i] = result }()
+			select {
+			case limit <- struct{}{}:
+				defer func() { <-limit }()
+			case <-ctx.Done():
+				return
+			}
+			detail, err := h.redemption.GetRedemptionForLocalOrder(ctx, item.ID)
+			if err == nil && detail != nil {
+				result.OrderRedemption = *detail
+			}
+		}(i, item)
+	}
+	wg.Wait()
+	// A split parent has no procurement of its own; omit that redundant row.
+	if len(results) > 1 && results[0].Reason == "no_procurement" {
+		results = results[1:]
+	}
+	c.Header("Cache-Control", "no-store")
+	response.Success(c, gin.H{"orders": results})
 }
 
 func NewAdminHandler(

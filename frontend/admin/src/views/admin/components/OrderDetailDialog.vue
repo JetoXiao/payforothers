@@ -5,6 +5,7 @@ import { Package } from 'lucide-vue-next'
 import { adminAPI } from '@/api/admin'
 import type { AdminOrder, AdminOrderItem, AdminFulfillment, AdminProcurementOrder, AdminPayment } from '@/api/types'
 import IdCell from '@/components/IdCell.vue'
+import OrderRedemptionStatus from './OrderRedemptionStatus.vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogScrollContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -1109,6 +1110,8 @@ watch(
               </div>
             </div>
           </div>
+
+          <OrderRedemptionStatus :key="selectedOrder.id" :order-id="selectedOrder.id" />
 
           <div class="rounded-xl border border-border bg-muted/20 p-4">
             <h3 class="text-sm font-semibold text-foreground mb-3">{{ t('admin.orders.detailPayments') }}</h3>

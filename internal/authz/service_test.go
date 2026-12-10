@@ -50,6 +50,27 @@ func TestEnforceAdminWithRolePolicy(t *testing.T) {
 	}
 }
 
+func TestRedemptionQueryRolePermissions(t *testing.T) {
+	svc := setupAuthzServiceTest(t)
+	if err := svc.BootstrapBuiltinRoles(); err != nil {
+		t.Fatal(err)
+	}
+	for i, role := range []string{"support", "finance", "readonly_auditor"} {
+		id := uint(i + 100)
+		if err := svc.SetAdminRoles(id, []string{role}); err != nil {
+			t.Fatal(err)
+		}
+		allowed, err := svc.EnforceAdmin(id, "/api/v1/admin/orders/42/redemption", "GET")
+		if err != nil || allowed != (role != "readonly_auditor") {
+			t.Fatalf("%s allowed=%v err=%v", role, allowed, err)
+		}
+		allowed, err = svc.EnforceAdmin(id, "/admin/orders/42/redemption", "POST")
+		if err != nil || allowed {
+			t.Fatalf("%s must not invoke redemption actions: %v %v", role, allowed, err)
+		}
+	}
+}
+
 func TestSetAdminRolesOverride(t *testing.T) {
 	svc := setupAuthzServiceTest(t)
 	if err := svc.GrantRolePolicy("ops", "/admin/orders", "GET"); err != nil {

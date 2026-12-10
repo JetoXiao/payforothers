@@ -119,7 +119,8 @@ async function request(method: string, path: string, bodyOrOptions?: any, option
   }
 
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeout)
+  const requestTimeout = Number.isFinite(opts.timeout) && opts.timeout > 0 ? Math.min(opts.timeout, 60000) : timeout
+  const timer = setTimeout(() => controller.abort(), requestTimeout)
 
   let response: Response
   try {

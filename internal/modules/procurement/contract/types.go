@@ -67,6 +67,27 @@ type UpstreamConnection interface {
 	CancelOrder(ctx context.Context, orderID uint) error
 }
 
+// RedemptionReader is optional: delivery alone never implies redemption.
+type RedemptionReader interface {
+	GetRedemption(context.Context, uint) (*OrderRedemption, error)
+}
+
+type RedemptionCard struct {
+	Index     int    `json:"index"`
+	CardHint  string `json:"card_hint"`
+	Status    string `json:"status"`
+	PlanLabel string `json:"plan_label"`
+	UsedAt    string `json:"used_at"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+type OrderRedemption struct {
+	Supported bool             `json:"supported"`
+	Reason    string           `json:"reason,omitempty"`
+	CheckedAt string           `json:"checked_at,omitempty"`
+	Cards     []RedemptionCard `json:"cards"`
+}
+
 // UseCase 是支付、HTTP、上游回调与 Worker 共享的正式采购应用契约。
 type UseCase interface {
 	CreateForOrder(orderID uint) error

@@ -156,6 +156,27 @@ func (a *DujiaoNextAdapter) GetOrder(ctx context.Context, orderID uint) (*Upstre
 	return &result, nil
 }
 
+// GetRedemption queries status only. Older upstreams can decline this capability.
+func (a *DujiaoNextAdapter) GetRedemption(ctx context.Context, orderID uint) (*OrderRedemption, error) {
+	var result struct {
+		OrderRedemption
+		OK        *bool `json:"ok"`
+		Supported *bool `json:"supported"`
+	}
+	err := a.doRequest(ctx, http.MethodGet, fmt.Sprintf("/api/v1/upstream/orders/%d/redemption", orderID), nil, &result)
+	if err != nil {
+		if e, ok := err.(*upstreamHTTPError); ok && ((e.Status == http.StatusNotFound && e.Code != "order_not_found") || e.Status == http.StatusMethodNotAllowed) {
+			return &OrderRedemption{Reason: "unsupported", Cards: []RedemptionCard{}}, nil
+		}
+		return nil, err
+	}
+	if (result.OK != nil && !*result.OK) || result.Supported == nil {
+		return nil, fmt.Errorf("upstream redemption query failed")
+	}
+	result.OrderRedemption.Supported = *result.Supported
+	return &result.OrderRedemption, nil
+}
+
 // CancelOrder 取消采购单
 func (a *DujiaoNextAdapter) CancelOrder(ctx context.Context, orderID uint) error {
 	path := fmt.Sprintf("/api/v1/upstream/orders/%d/cancel", orderID)

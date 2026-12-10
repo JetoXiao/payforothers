@@ -240,7 +240,8 @@ func TestScopedHTTPDeniesLegacyAndCrossSiteEvenWithWideRoles(t *testing.T) {
 	sitehttp.RegisterRoutes(g, sitehttp.New(svc))
 	g.GET("/users", func(c *gin.Context) { c.String(200, "GLOBAL LEAK") })
 	g.GET("/orders/:id", func(c *gin.Context) { c.String(200, "GLOBAL LEAK") })
-	for _, p := range []string{"/users", "/orders/3", "/site-console/users?site_id=1", "/site-console/orders?site_id=2", "/site-console/orders", "/sites", "/site-console/orders?site_id=-1"} {
+	g.GET("/orders/:id/redemption", func(c *gin.Context) { c.String(200, "GLOBAL LEAK") })
+	for _, p := range []string{"/users", "/orders/3", "/orders/3/redemption", "/site-console/users?site_id=1", "/site-console/orders?site_id=2", "/site-console/orders", "/sites", "/site-console/orders?site_id=-1"} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/admin"+p, nil))
 		require.NotEqual(t, 200, w.Code, p)

@@ -1,7 +1,8 @@
 """Private Dujiao-Next protocol adapter for the documented 966qjy CDK API.
 
-Purchases require a matching paid local order. No redemption/session-token APIs
-are exposed. Durable idempotency and encrypted CDK storage survive retries.
+Purchases require a matching paid local order. Redemption status is read-only;
+no redemption actions or session-token APIs are exposed. Durable idempotency
+and encrypted CDK storage survive retries.
 """
 import base64
 import hashlib
@@ -40,6 +41,8 @@ class Bridge:
         self.api_key, self.shared_secret = api_key, shared_secret
         self.cipher = Fernet(storage_key)
         self.lock = threading.Lock()
+        self.redemption_cache = {}
+        self.redemption_lock = threading.Lock()
         self.client = urllib.request.build_opener(NoRedirect())
         with self.db() as db:
             db.execute('PRAGMA journal_mode=WAL')
@@ -55,7 +58,7 @@ class Bridge:
         finally:
             db.close()
 
-    def request(self, method, path, body=None, idem=None):
+    def request(self, method, path, body=None, idem=None, timeout=20):
         headers = {'X-API-Key': self.api_key, 'Accept': 'application/json', 'User-Agent': 'GptPayNow-CDK-Bridge/1.0'}
         if idem:
             headers['Idempotency-Key'] = idem
@@ -65,7 +68,7 @@ class Bridge:
             headers['Content-Type'] = 'application/json'
         req = urllib.request.Request('https://966qjy.xyz/api/partners/v1' + path, data=data, headers=headers, method=method)
         try:
-            with self.client.open(req, timeout=20) as response:
+            with self.client.open(req, timeout=timeout) as response:
                 result = json.loads(response.read(2_000_000))
         except urllib.error.HTTPError as e:
             # Error bodies can contain card codes; never log or reflect them.
@@ -236,6 +239,76 @@ class Bridge:
         return {'ok':True,'order_id':row['id'],'order_no':'GPN-CDK-'+str(row['id']),
                 'status':'delivered','amount':row['amount'],'currency':'CNY'}
 
+    def redemption(self, number):
+        """Only inspect CDKs from this purchase; never redeem or return a full CDK."""
+        with self.db() as db:
+            row = db.execute('SELECT * FROM purchases WHERE id=?', (number,)).fetchone()
+        if not row:
+            raise Failure('order_not_found', 'No such procurement', 404)
+        if row['state'] != 'delivered':
+            return {'supported': False, 'reason': 'not_delivered', 'cards': []}
+        # Cache access is brief; never serialize unrelated orders behind network I/O.
+        with self.redemption_lock:
+            cached = self.redemption_cache.get(number)
+            if cached and time.monotonic() - cached[0] < 30:
+                return cached[1]
+        return self.read_redemption(row, number)
+
+    def read_redemption(self, row, number):
+        purchase = json.loads(self.cipher.decrypt(row['payload']))
+        codes = [c['cdk'] for c in purchase['items']]
+        batch = row['batch_id']
+        if not batch or not 1 <= len(codes) <= 100 or len(set(codes)) != len(codes):
+            raise Failure('status_unavailable', 'Purchase batch cannot be verified', 503)
+        found = {}
+        # Partner pagination can impose its own page size. Never scan other batches.
+        deadline = time.monotonic() + 20
+        for page in range(1, 11):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise Failure('status_unavailable', 'Card status query timed out', 503)
+            query = urllib.parse.urlencode({'batch_id': batch, 'page': page, 'page_size': 100})
+            data = self.request('GET', '/cdks?' + query, timeout=min(8, remaining))
+            items = data.get('items', [])
+            if not isinstance(items, list):
+                raise Failure('status_unavailable', 'Invalid card status response', 503)
+            for card in items:
+                if str(card.get('batch_id', '')) != batch:
+                    raise Failure('status_unavailable', 'Upstream batch filter could not be verified', 503)
+                code = card.get('cdk')
+                if code in codes:
+                    if code in found:
+                        raise Failure('status_unavailable', 'Duplicate card status response', 503)
+                    found[code] = card
+            if len(found) == len(codes) or not items or page * len(items) >= int(data.get('total', len(items))):
+                break
+        states = {'available': 'unused', 'used': 'used', 'disabled': 'disabled', 'expired': 'expired'}
+        cards = []
+        for index, code in enumerate(codes, 1):
+            card = found.get(code, {})
+            cards.append({'index': index, 'card_hint': '****' + code[-4:],
+                          'status': states.get(card.get('status'), 'unknown'),
+                          'plan_label': str(card.get('plan_label') or ''),
+                          'used_at': self.status_time(card.get('used_at')),
+                          'expires_at': self.status_time(card.get('expires_at'))})
+        result = {'supported': True, 'cards': cards, 'checked_at': datetime.now(timezone.utc).isoformat()}
+        now = time.monotonic()
+        with self.redemption_lock:
+            self.redemption_cache = {k: v for k, v in self.redemption_cache.items() if now - v[0] < 30}
+            self.redemption_cache[number] = (now, result)
+        return result
+
+    @staticmethod
+    def status_time(value):
+        if not value:
+            return ''
+        try:
+            dt = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+            # Partner timestamps use UTC without an offset.
+            return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).isoformat()
+        except ValueError:
+            return ''
+
     def order(self, number):
         with self.db() as db:
             row = db.execute('SELECT * FROM purchases WHERE id=?',(number,)).fetchone()
@@ -287,6 +360,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200,{'ok':True,'product':product})
             if path == '/api/v1/upstream/orders' and self.command == 'POST':
                 return self.send_json(200,app.create(json.loads(raw)))
+            m = re.fullmatch(r'/api/v1/upstream/orders/(\d+)/redemption',path)
+            if m and self.command=='GET':
+                return self.send_json(200,app.redemption(int(m[1])))
             m = re.fullmatch(r'/api/v1/upstream/orders/(\d+)',path)
             if m and self.command=='GET':
                 return self.send_json(200,app.order(int(m[1])))

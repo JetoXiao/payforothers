@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -15,6 +16,43 @@ import (
 
 	"github.com/shopspring/decimal"
 )
+
+// GetRedemptionForLocalOrder resolves the saved procurement identity, never a
+// card supplied by the browser. It does not alter orders or fulfillment.
+func (s *Service) GetRedemptionForLocalOrder(ctx context.Context, orderID uint) (*procurementcontract.OrderRedemption, error) {
+	unavailable := func(reason string) *procurementcontract.OrderRedemption {
+		return &procurementcontract.OrderRedemption{Reason: reason, Cards: []procurementcontract.RedemptionCard{}}
+	}
+	order, err := s.procRepo.GetByLocalOrderID(orderID)
+	if err != nil {
+		return nil, err
+	}
+	if order == nil {
+		return unavailable("no_procurement"), nil
+	}
+	if order.UpstreamOrderID == 0 {
+		return unavailable("not_delivered"), nil
+	}
+	if s.connections == nil {
+		return unavailable("unsupported"), nil
+	}
+	connection, err := s.connections.Open(order.ConnectionID)
+	if err != nil {
+		return nil, err
+	}
+	reader, ok := connection.(procurementcontract.RedemptionReader)
+	if !ok {
+		return unavailable("unsupported"), nil
+	}
+	detail, err := reader.GetRedemption(ctx, order.UpstreamOrderID)
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil {
+		return nil, fmt.Errorf("empty redemption response")
+	}
+	return detail, nil
+}
 
 // GetByID 根据 ID 获取采购单
 func (s *Service) GetByID(id uint) (*procurementdomain.Order, error) {

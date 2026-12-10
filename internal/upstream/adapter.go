@@ -24,6 +24,27 @@ var (
 	ErrUpstreamProductUnavailable = errors.New("upstream product unavailable")
 )
 
+// RedemptionReader is an optional, read-only partner capability.
+type RedemptionReader interface {
+	GetRedemption(context.Context, uint) (*OrderRedemption, error)
+}
+
+type RedemptionCard struct {
+	Index     int    `json:"index"`
+	CardHint  string `json:"card_hint"`
+	Status    string `json:"status"`
+	PlanLabel string `json:"plan_label"`
+	UsedAt    string `json:"used_at"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+type OrderRedemption struct {
+	Supported bool             `json:"supported"`
+	Reason    string           `json:"reason,omitempty"`
+	CheckedAt string           `json:"checked_at,omitempty"`
+	Cards     []RedemptionCard `json:"cards"`
+}
+
 // PingResult 连接测试结果
 type PingResult struct {
 	SiteName        string                 `json:"site_name"`

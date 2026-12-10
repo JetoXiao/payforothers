@@ -62,6 +62,81 @@ class BridgeTest(unittest.TestCase):
         db.close()
         self.assertFailure(self.body,'order_unpaid');self.assertFalse(self.posts)
 
+    def redemption_setup(self, status='used'):
+        number = self.app.create(self.body)['order_id']
+        self.status_calls = []
+        self.status_response = {'items': [{
+            'cdk': 'TEST-CODE-NOT-REAL', 'batch_id': 'TEST-BATCH', 'status': status,
+            'used_at': '2026-12-10T07:58:04.189712' if status == 'used' else None,
+            'bound_email': 'private@example.com', 'plan_label': 'GO',
+        }], 'total': 1}
+        def request(method, path, body=None, idem=None, **kwargs):
+            self.assertEqual(method, 'GET')
+            self.assertIsNone(body)
+            self.assertIn('batch_id=TEST-BATCH', path)
+            self.status_calls.append(path)
+            return self.status_response
+        self.app.request = request
+        return number
+
+    def test_redemption_readonly_masked_and_cached(self):
+        number = self.redemption_setup()
+        result = self.app.redemption(number)
+        self.assertTrue(result['supported'])
+        self.assertEqual(result['cards'][0]['status'], 'used')
+        self.assertEqual(result['cards'][0]['used_at'], '2026-12-10T07:58:04.189712+00:00')
+        self.assertNotIn('TEST-CODE-NOT-REAL', json.dumps(result))
+        self.assertNotIn('private@example.com', json.dumps(result))
+        self.assertEqual(result, self.app.redemption(number))
+        self.assertEqual(len(self.status_calls), 1)
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(self.app.order(number)['fulfillment']['payload'], 'TEST-CODE-NOT-REAL')
+
+    def test_redemption_available_and_missing_are_distinct(self):
+        number = self.redemption_setup('available')
+        self.assertEqual(self.app.redemption(number)['cards'][0]['status'], 'unused')
+        self.app.redemption_cache.clear()
+        self.status_response['items'][0]['cdk'] = 'A-DIFFERENT-CODE'
+        self.assertEqual(self.app.redemption(number)['cards'][0]['status'], 'unknown')
+
+    def test_redemption_rejects_wrong_batch_and_duplicates(self):
+        number = self.redemption_setup()
+        self.status_response['items'][0]['batch_id'] = 'OTHER-BATCH'
+        with self.assertRaises(Failure): self.app.redemption(number)
+        self.status_response['items'][0]['batch_id'] = 'TEST-BATCH'
+        self.status_response['items'] *= 2
+        with self.assertRaises(Failure): self.app.redemption(number)
+        self.assertFalse(self.app.redemption_cache)
+
+    def test_redemption_pagination_matches_each_purchased_card(self):
+        number = self.redemption_setup()
+        with self.app.db() as db:
+            payload = {**self.response, 'items': self.response['items'] + [{'cdk': 'SECOND-SECRET-CODE'}]}
+            db.execute('UPDATE purchases SET payload=? WHERE id=?', (self.app.cipher.encrypt(json.dumps(payload).encode()), number))
+        def request(method, path, body=None, idem=None, **kwargs):
+            self.assertEqual(method, 'GET')
+            second = 'page=2&' in path
+            return {'total': 2, 'items': [{'cdk': 'SECOND-SECRET-CODE' if second else 'TEST-CODE-NOT-REAL',
+                                         'batch_id': 'TEST-BATCH', 'status': 'available' if second else 'used'}]}
+        self.app.request = request
+        result = self.app.redemption(number)
+        self.assertEqual([c['status'] for c in result['cards']], ['used', 'unused'])
+
+    def test_redemption_failure_is_not_unused_or_cached(self):
+        number = self.redemption_setup()
+        def unavailable(*args, **kwargs): raise Failure('upstream_unavailable', 'Unavailable', 503)
+        self.app.request = unavailable
+        with self.assertRaises(Failure): self.app.redemption(number)
+        self.assertFalse(self.app.redemption_cache)
+
+    def test_redemption_unknown_and_not_delivered(self):
+        with self.assertRaises(Failure) as e: self.app.redemption(999)
+        self.assertEqual(e.exception.status, 404)
+        number = self.redemption_setup('new_unrecognized_status')
+        self.assertEqual(self.app.redemption(number)['cards'][0]['status'], 'unknown')
+        with self.app.db() as db: db.execute("UPDATE purchases SET state='pending' WHERE id=?", (number,))
+        self.assertEqual(self.app.redemption(number)['reason'], 'not_delivered')
+
     def test_quantity_trace_and_credentials_rejected(self):
         for body in [{**self.body,'quantity':2},{**self.body,'trace_id':'WRONG'},{**self.body,'manual_form_data':{'session':'secret'}}]:
             self.assertFailure(body,'invalid_request')
