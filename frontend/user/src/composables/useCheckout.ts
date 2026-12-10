@@ -17,6 +17,7 @@ import { saveGuestOrderAuth } from '../utils/guestOrderAuth'
 import ImageCaptcha from '../components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '../components/captcha/TurnstileCaptcha.vue'
 import { useLocalized, useProductLabels } from './useProduct'
+import { resolveCheckoutChannel } from '../utils/paymentChannelSelection'
 
 interface ManualFormField {
   key: string
@@ -180,8 +181,9 @@ export function useCheckout() {
     const greaterThanMax = meta.hasMax && meta.maxCents !== null && targetAmount > meta.maxCents
     if (!lessThanMin && !greaterThanMax) return false
 
-    // 仅在“超出区间隐藏”未开启时，展示但置灰。
-    return !meta.hideAmountOutRange
+    // Public/fallback lists may still include channels configured to hide out
+    // of range. They must never become the checkout's default payment method.
+    return true
   }
 
   const channelAmountLimitHint = (channel?: any) => {
@@ -919,13 +921,10 @@ export function useCheckout() {
   watch(
     () => [paymentChannels.value, expectedOnlinePayCents.value, requiresOnlineChannel.value],
     () => {
-      if (!selectedChannelId.value) return
-      const selected = paymentChannels.value.find((item: any) => Number(item?.id) === Number(selectedChannelId.value))
-      if (!selected || isChannelDisabledForAmount(selected)) {
-        selectedChannelId.value = null
-      }
+      if (!requiresOnlineChannel.value || walletOnlyPayment.value) return
+      selectedChannelId.value = resolveCheckoutChannel(paymentChannels.value, selectedChannelId.value, isChannelDisabledForAmount)
     },
-    { deep: true }
+    { deep: true, immediate: true }
   )
 
   const loadWalletBalance = async () => {

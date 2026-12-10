@@ -300,13 +300,15 @@
                 <button v-for="channel in paymentChannels" :key="channel.id"
                   type="button"
                   :disabled="isChannelDisabledForAmount(channel)"
+                  :aria-pressed="selectedChannelId === Number(channel.id) && !isChannelDisabledForAmount(channel)"
                   :title="isChannelDisabledForAmount(channel) ? channelAmountLimitHint(channel) : ''"
                   @click="handleSelectChannel(channel)"
-                  class="text-left border rounded-lg p-2.5 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
-                  :class="selectedChannelId === channel.id && !isChannelDisabledForAmount(channel) ? 'border-primary/45 bg-primary/10' : 'bg-card hover:border-foreground/25'">
+                  class="text-left border-2 rounded-lg p-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                  :class="selectedChannelId === Number(channel.id) && !isChannelDisabledForAmount(channel) ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600 dark:border-blue-400 dark:bg-blue-950/60 dark:ring-blue-400' : 'border-border bg-card hover:border-foreground/40'">
                   <div class="flex items-center gap-2">
-                    <img v-if="channel.icon" :src="getImageUrl(channel.icon)" loading="lazy" class="h-5 w-5 rounded object-contain shrink-0" />
-                    <div class="text-sm text-foreground font-medium truncate">{{ channel.name }}</div>
+                    <PaymentChannelIcon :channel="channel" />
+                    <div class="text-sm font-semibold truncate" :class="selectedChannelId === Number(channel.id) ? 'text-blue-900 dark:text-blue-100' : 'text-foreground'">{{ channel.name }}</div>
+                    <span v-if="selectedChannelId === Number(channel.id) && !isChannelDisabledForAmount(channel)" class="ml-auto inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-blue-800 dark:text-blue-200"><Check class="h-4 w-4" aria-hidden="true" />{{ t('payment.selected') }}</span>
                   </div>
                   <div v-if="channel.fee_policy === 'customer_surcharge'" class="mt-1 space-y-0.5 text-xs text-warning">
                     <div>{{ t('payment.feeLabel') }}：{{ formatChannelFeeRate(channel) }}</div>
@@ -349,6 +351,8 @@ import CheckoutManualForm from '../components/checkout/CheckoutManualForm.vue'
 import EmptyState from '../components/EmptyState.vue'
 import SmartImage from '../components/SmartImage.vue'
 import CheckoutSteps from '../components/checkout/CheckoutSteps.vue'
+import PaymentChannelIcon from '../components/payment/PaymentChannelIcon.vue'
+import { Check } from 'lucide-vue-next'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -357,7 +361,7 @@ import { useCheckout } from '../composables/useCheckout'
 const { t } = useI18n()
 
 const {
-  userAuthStore, getLocalizedText, formatPrice, getImageUrl,
+  userAuthStore, getLocalizedText, formatPrice,
   isBuyNowMode, cartItems, totalItems, cartItemKey, checkoutItemImage, itemSkuDisplay,
   itemStockExceeded, itemStockHint,
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
