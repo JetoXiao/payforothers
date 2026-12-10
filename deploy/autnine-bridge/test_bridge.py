@@ -270,7 +270,7 @@ class BridgeTest(unittest.TestCase):
 
     def test_gemini_catalog_routes_each_monthly_plan(self):
         catalog=json.loads(Path(__file__).with_name('gemini-products.json').read_text(encoding='utf-8'))
-        expected=[(27,32,'GEMINI_PLUS_MONTH','JP',39,49),(29,34,'GEMINI_PRO_MONTH','PH',130,169),
+        expected=[(27,32,'GEMINI_PLUS_MONTH','JP',39,49),(29,34,'GEMINI_PRO_MONTH','TR',128,169),
                   (31,36,'GEMINI_ULTRA_20TB','JP',640,749),(32,37,'GEMINI_ULTRA_30TB','US',1400,1580)]
         self.assertEqual(len(catalog),len(expected))
         for entry,(pid,sku,plan,country,cost,retail) in zip(catalog,expected):

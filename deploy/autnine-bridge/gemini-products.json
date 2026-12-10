@@ -63,7 +63,7 @@
     "source_url": "https://autnine.com/products/gemini-pro",
     "slug": "gemini-pro",
     "plan_code": "GEMINI_PRO_MONTH",
-    "country": "PH",
+    "country": "TR",
     "retail_price": 169,
     "product": {
       "id": 29,
@@ -94,7 +94,7 @@
           "en-US": "Gemini,Pro,Google AI,CDK"
         }
       },
-      "price_amount": "130.00",
+      "price_amount": "128.00",
       "currency": "CNY",
       "fulfillment_type": "auto",
       "manual_form_schema": {},
@@ -112,7 +112,7 @@
           "id": 34,
           "sku_code": "GEMINI_PRO_MONTH",
           "spec_values": {},
-          "price_amount": "130.00",
+          "price_amount": "128.00",
           "stock_quantity": 0,
           "is_active": true
         }
